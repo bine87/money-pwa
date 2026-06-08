@@ -11,7 +11,9 @@
 
 ## 기술 스택
 - **Flutter** (Material 3), Dart SDK `^3.12.1`
-- 의존성: `path_provider`(앱 문서 디렉토리 경로), `cupertino_icons`. dev: `flutter_lints`
+- 의존성: `path_provider`(앱 문서 디렉토리 경로), `cupertino_icons`,
+  `archive`(백업 zip 압축/해제 — 순수 Dart, 네이티브 의존 없음),
+  `file_picker`(백업 zip 저장/선택). dev: `flutter_lints`
 - CSV 파싱/직렬화, 천단위 포맷은 **외부 패키지 없이 수동 구현**(`intl`·csv 패키지 미사용)
 
 ## 디렉토리 구조 (`lib/`)
@@ -27,11 +29,13 @@ lib/
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
-│   └── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory
+│   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory
+│   └── backup_service.dart           BackupService: money_data 전체 zip 묶기/복원, 복원 전 safety_backup
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록 + FAB + 카테고리 관리 진입
+    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록 + FAB + 카테고리 관리/백업 진입
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제
-    └── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
+    ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
+    └── backup_screen.dart            백업(zip 내보내기) / 불러오기(zip 복원). 복원 시 pop(true) → 홈 재로드
 ```
 > `widgets/` 디렉토리는 계획상 존재하나 아직 없음. 재사용 위젯은 현재 각 화면 파일 내 private 위젯
 > (`_MonthSelector`, `_SummaryBar`, `_TransactionTile`, `_DateField`, `_CategoryField`, `_CategoryPicker`)으로 둔다.
