@@ -66,13 +66,13 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
   - 빈 상태 처리
   - 커밋: `feat: add transaction list and monthly summary`
 
-- [ ] **Step 5 — 거래 추가 화면 + 카테고리 선택**  `상태: TODO`
+- [x] **Step 5 — 거래 추가 화면 + 카테고리 선택**  `상태: DONE`
   - `screens/transaction_form_screen.dart`: 날짜/구분/금액/카테고리/메모 입력
   - 구분(income/expense)에 따라 카테고리 필터링
   - 추가 후 목록 갱신
   - 커밋: `feat: add transaction form`
 
-- [ ] **Step 6 — 거래 수정 / 삭제**  `상태: TODO`
+- [x] **Step 6 — 거래 수정 / 삭제**  `상태: DONE`
   - 목록 항목 탭 → 수정 폼(같은 화면 재사용), 삭제 버튼
   - 커밋: `feat: add edit and delete transaction`
 
@@ -88,3 +88,5 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
 - Step 2: data/category_repository(load/save/loadByType, 없으면 기본 생성), data/default_categories(지출 9 + 수입 4), 저장소 테스트 5개 통과.
 - Step 3: data/csv(RFC4180 encode/decode), data/transaction_repository(연도별 load/add/update/delete, id yyyyMMdd-NNN 생성), csv 테스트 7개 + 거래 저장소 테스트 9개 통과.
 - Step 4: main.dart 교체(AppPaths 초기화 후 저장소 주입), screens/home_screen(월 선택 ←/→, 월별 수입/지출/합계 요약, 거래 목록 카테고리 한글 표시·최신 날짜순, 빈 상태 안내). 기본 카운터 위젯 테스트 삭제(Step 4는 위젯 테스트 비요구, MyApp 제거로 무효). analyze 0건, 테스트 28개 통과.
+- Step 5: screens/transaction_form_screen(날짜 선택기·구분 SegmentedButton·금액 검증·구분별 카테고리 드롭다운·메모). home_screen에 FAB 추가→폼 열고 저장 시 목록 재로딩. analyze 0건, 테스트 28개 통과.
+- Step 6: transaction_form_screen에 existing 인자로 수정 모드 추가(필드 미리 채움·제목/버튼 "수정"·AppBar 삭제 버튼+확인 다이얼로그). 수정 시 연도 변경되면 기존 연도에서 delete 후 새 연도에 새 id로 add, 같은 연도면 id 유지 update. home_screen 목록 항목 탭→수정 폼 열기, 변경 시 재로딩. analyze 0건, 테스트 28개 통과.

@@ -4,21 +4,26 @@ import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
 
-/// 거래 추가 화면.
+/// 거래 추가/수정 화면.
 ///
 /// 날짜 / 구분(수입·지출) / 금액 / 카테고리 / 메모를 입력받아 저장한다.
 /// 구분을 바꾸면 카테고리 목록이 해당 구분으로 필터링된다.
-/// 저장에 성공하면 `Navigator.pop(context, true)`로 목록 화면에 갱신을 알린다.
+/// [existing]이 주어지면 수정 모드로 동작한다(필드 미리 채움 + 삭제 버튼).
+/// 변경(추가/수정/삭제)이 일어나면 `Navigator.pop(context, true)`로 알린다.
 class TransactionFormScreen extends StatefulWidget {
   const TransactionFormScreen({
     super.key,
     required this.categories,
     required this.transactions,
+    this.existing,
   });
 
   /// 전체 카테고리. 구분에 따라 화면에서 필터링한다.
   final List<Category> categories;
   final TransactionRepository transactions;
+
+  /// 수정할 거래. null이면 추가 모드.
+  final Transaction? existing;
 
   @override
   State<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -34,10 +39,28 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   Category? _category;
   bool _saving = false;
 
+  bool get _isEdit => widget.existing != null;
+
   @override
   void initState() {
     super.initState();
-    _category = _categoriesForType.isNotEmpty ? _categoriesForType.first : null;
+    final existing = widget.existing;
+    if (existing != null) {
+      _date = existing.date;
+      _type = existing.type;
+      _amountController.text = existing.amount.toString();
+      _memoController.text = existing.memo;
+      for (final c in _categoriesForType) {
+        if (c.id == existing.categoryId) {
+          _category = c;
+          break;
+        }
+      }
+    }
+    // 추가 모드이거나, 수정 대상 카테고리를 못 찾은 경우 첫 항목으로 대체.
+    _category ??= _categoriesForType.isNotEmpty
+        ? _categoriesForType.first
+        : null;
   }
 
   @override
@@ -76,15 +99,77 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (category == null) return;
 
     setState(() => _saving = true);
-    final draft = Transaction(
-      id: '',
-      date: _date,
-      type: _type,
-      amount: int.parse(_amountController.text.trim()),
-      categoryId: category.id,
-      memo: _memoController.text.trim(),
+    final amount = int.parse(_amountController.text.trim());
+    final memo = _memoController.text.trim();
+    final existing = widget.existing;
+
+    if (existing == null) {
+      // 추가: id는 저장소가 날짜 기준으로 생성한다.
+      await widget.transactions.add(
+        Transaction(
+          id: '',
+          date: _date,
+          type: _type,
+          amount: amount,
+          categoryId: category.id,
+          memo: memo,
+        ),
+      );
+    } else if (existing.date.year == _date.year) {
+      // 같은 연도 안의 수정: id를 유지한 채 교체한다.
+      await widget.transactions.update(
+        existing.copyWith(
+          date: _date,
+          type: _type,
+          amount: amount,
+          categoryId: category.id,
+          memo: memo,
+        ),
+      );
+    } else {
+      // 연도가 바뀐 수정: 기존 연도 파일에서 지우고 새 연도에 새 id로 추가한다.
+      await widget.transactions.delete(existing.date.year, existing.id);
+      await widget.transactions.add(
+        Transaction(
+          id: '',
+          date: _date,
+          type: _type,
+          amount: amount,
+          categoryId: category.id,
+          memo: memo,
+        ),
+      );
+    }
+
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
+  Future<void> _delete() async {
+    final existing = widget.existing;
+    if (existing == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('거래 삭제'),
+        content: const Text('이 거래를 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
     );
-    await widget.transactions.add(draft);
+    if (confirmed != true) return;
+
+    setState(() => _saving = true);
+    await widget.transactions.delete(existing.date.year, existing.id);
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -93,7 +178,17 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   Widget build(BuildContext context) {
     final categories = _categoriesForType;
     return Scaffold(
-      appBar: AppBar(title: const Text('거래 추가')),
+      appBar: AppBar(
+        title: Text(_isEdit ? '거래 수정' : '거래 추가'),
+        actions: [
+          if (_isEdit)
+            IconButton(
+              onPressed: _saving ? null : _delete,
+              icon: const Icon(Icons.delete_outline),
+              tooltip: '삭제',
+            ),
+        ],
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -151,7 +246,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _saving ? null : _save,
-              child: const Text('저장'),
+              child: Text(_isEdit ? '수정' : '저장'),
             ),
           ],
         ),

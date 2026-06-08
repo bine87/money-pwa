@@ -8,7 +8,7 @@ import 'transaction_form_screen.dart';
 
 /// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/합계를 보여준다.
 ///
-/// 거래 추가/수정은 이후 스텝에서 붙인다. 이 화면은 읽기 표시에 집중한다.
+/// FAB로 거래를 추가하고, 목록 항목을 탭하면 수정/삭제 화면을 연다.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -71,6 +71,21 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (added == true) await _load();
+  }
+
+  /// 거래 수정 화면을 열고, 수정·삭제됐으면 목록을 다시 읽는다.
+  Future<void> _openEditForm(Transaction transaction) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TransactionFormScreen(
+          categories: _categories,
+          transactions: widget.transactions,
+          existing: transaction,
+        ),
+      ),
+    );
+    if (changed == true) await _load();
   }
 
   void _changeMonth(int delta) {
@@ -139,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return _TransactionTile(
           transaction: t,
           categoryName: _categoryName(t.categoryId),
+          onTap: () => _openEditForm(t),
         );
       },
     );
@@ -253,10 +269,12 @@ class _TransactionTile extends StatelessWidget {
   const _TransactionTile({
     required this.transaction,
     required this.categoryName,
+    required this.onTap,
   });
 
   final Transaction transaction;
   final String categoryName;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -264,6 +282,7 @@ class _TransactionTile extends StatelessWidget {
     final sign = transaction.isIncome ? '+' : '-';
     final memo = transaction.memo.trim();
     return ListTile(
+      onTap: onTap,
       title: Text(categoryName),
       subtitle: memo.isEmpty
           ? Text(Transaction.formatDate(transaction.date))
