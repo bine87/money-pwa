@@ -134,7 +134,10 @@ class _BackupScreenState extends State<BackupScreen> {
                 leading: Icon(Icons.info_outline),
                 title: Text('데이터 백업 / 복원'),
                 subtitle: Text(
-                  '현재 데이터를 zip 파일로 내보내거나, 백업 zip을 가져와 복원합니다.',
+                  '백업: 현재 데이터를 zip으로 내보냅니다. 저장 위치로 '
+                  'Google Drive 폴더를 고르면 클라우드에 보관됩니다.\n'
+                  '불러오기: 백업 zip을 골라 복원합니다(복원 전 현재 데이터는 '
+                  '자동으로 따로 보관).',
                 ),
               ),
               const SizedBox(height: 8),
