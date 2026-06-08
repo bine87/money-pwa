@@ -4,6 +4,7 @@ import '../data/category_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
+import 'transaction_form_screen.dart';
 
 /// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/합계를 보여준다.
 ///
@@ -25,6 +26,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   /// 현재 보고 있는 달(연·월만 의미가 있고 day는 1로 고정).
   late DateTime _month;
+
+  /// 전체 카테고리(정렬된 상태). 거래 추가 화면에 넘긴다.
+  List<Category> _categories = [];
 
   /// id → 카테고리. 한글 이름 표시에 사용한다.
   Map<String, Category> _categoryById = {};
@@ -48,10 +52,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final transactions = await widget.transactions.load(_month.year);
     if (!mounted) return;
     setState(() {
+      _categories = categories;
       _categoryById = {for (final c in categories) c.id: c};
       _yearTransactions = transactions;
       _loading = false;
     });
+  }
+
+  /// 거래 추가 화면을 열고, 추가됐으면 목록을 다시 읽는다.
+  Future<void> _openAddForm() async {
+    final added = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TransactionFormScreen(
+          categories: _categories,
+          transactions: widget.transactions,
+        ),
+      ),
+    );
+    if (added == true) await _load();
   }
 
   void _changeMonth(int delta) {
@@ -79,6 +98,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('가계부')),
+      floatingActionButton: _loading
+          ? null
+          : FloatingActionButton(
+              onPressed: _openAddForm,
+              child: const Icon(Icons.add),
+            ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
