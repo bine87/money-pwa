@@ -60,7 +60,7 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
   - 테스트
   - 커밋: `feat: add csv transaction storage`
 
-- [ ] **Step 4 — 앱 셸 + 거래 목록 + 월별 합계**  `상태: TODO`
+- [x] **Step 4 — 앱 셸 + 거래 목록 + 월별 합계**  `상태: DONE`
   - `main.dart` 교체, 앱 진입/초기화
   - `screens/home_screen.dart`: 월 선택, 거래 목록(카테고리명 한글 표시), 월별 수입/지출/합계
   - 빈 상태 처리
@@ -87,3 +87,4 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
 - Step 1: models(Transaction, Category), data/app_paths, path_provider 추가, 모델 테스트 8개 통과.
 - Step 2: data/category_repository(load/save/loadByType, 없으면 기본 생성), data/default_categories(지출 9 + 수입 4), 저장소 테스트 5개 통과.
 - Step 3: data/csv(RFC4180 encode/decode), data/transaction_repository(연도별 load/add/update/delete, id yyyyMMdd-NNN 생성), csv 테스트 7개 + 거래 저장소 테스트 9개 통과.
+- Step 4: main.dart 교체(AppPaths 초기화 후 저장소 주입), screens/home_screen(월 선택 ←/→, 월별 수입/지출/합계 요약, 거래 목록 카테고리 한글 표시·최신 날짜순, 빈 상태 안내). 기본 카운터 위젯 테스트 삭제(Step 4는 위젯 테스트 비요구, MyApp 제거로 무효). analyze 0건, 테스트 28개 통과.

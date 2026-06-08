@@ -1,0 +1,252 @@
+import 'package:flutter/material.dart';
+
+import '../data/category_repository.dart';
+import '../data/transaction_repository.dart';
+import '../models/category.dart';
+import '../models/transaction.dart';
+
+/// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/합계를 보여준다.
+///
+/// 거래 추가/수정은 이후 스텝에서 붙인다. 이 화면은 읽기 표시에 집중한다.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.categories,
+    required this.transactions,
+  });
+
+  final CategoryRepository categories;
+  final TransactionRepository transactions;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  /// 현재 보고 있는 달(연·월만 의미가 있고 day는 1로 고정).
+  late DateTime _month;
+
+  /// id → 카테고리. 한글 이름 표시에 사용한다.
+  Map<String, Category> _categoryById = {};
+
+  /// 현재 보고 있는 연도의 모든 거래(월 필터는 표시 단계에서 적용).
+  List<Transaction> _yearTransactions = [];
+
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month);
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final categories = await widget.categories.load();
+    final transactions = await widget.transactions.load(_month.year);
+    if (!mounted) return;
+    setState(() {
+      _categoryById = {for (final c in categories) c.id: c};
+      _yearTransactions = transactions;
+      _loading = false;
+    });
+  }
+
+  void _changeMonth(int delta) {
+    final next = DateTime(_month.year, _month.month + delta);
+    final yearChanged = next.year != _month.year;
+    setState(() => _month = next);
+    if (yearChanged) _load();
+  }
+
+  /// 현재 달에 속하는 거래만 최신 날짜순으로 추려낸다.
+  List<Transaction> get _monthTransactions {
+    final list = _yearTransactions
+        .where((t) => t.date.year == _month.year && t.date.month == _month.month)
+        .toList();
+    list.sort((a, b) {
+      final byDate = b.date.compareTo(a.date);
+      return byDate != 0 ? byDate : b.id.compareTo(a.id);
+    });
+    return list;
+  }
+
+  String _categoryName(String id) => _categoryById[id]?.name ?? id;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('가계부')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                _MonthSelector(
+                  month: _month,
+                  onPrev: () => _changeMonth(-1),
+                  onNext: () => _changeMonth(1),
+                ),
+                _SummaryBar(transactions: _monthTransactions),
+                const Divider(height: 1),
+                Expanded(child: _buildList()),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildList() {
+    final transactions = _monthTransactions;
+    if (transactions.isEmpty) {
+      return const Center(
+        child: Text(
+          '이 달의 거래가 없습니다.',
+          style: TextStyle(color: Colors.grey),
+        ),
+      );
+    }
+    return ListView.separated(
+      itemCount: transactions.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final t = transactions[index];
+        return _TransactionTile(
+          transaction: t,
+          categoryName: _categoryName(t.categoryId),
+        );
+      },
+    );
+  }
+}
+
+/// 이전/다음 화살표와 `yyyy년 M월` 표시.
+class _MonthSelector extends StatelessWidget {
+  const _MonthSelector({
+    required this.month,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  final DateTime month;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          IconButton(
+            onPressed: onPrev,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Text(
+            '${month.year}년 ${month.month}월',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          IconButton(
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 수입 / 지출 / 합계 요약.
+class _SummaryBar extends StatelessWidget {
+  const _SummaryBar({required this.transactions});
+
+  final List<Transaction> transactions;
+
+  @override
+  Widget build(BuildContext context) {
+    var income = 0;
+    var expense = 0;
+    for (final t in transactions) {
+      if (t.isIncome) {
+        income += t.amount;
+      } else {
+        expense += t.amount;
+      }
+    }
+    final total = income - expense;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _SummaryItem(label: '수입', amount: income, color: Colors.teal),
+          _SummaryItem(label: '지출', amount: expense, color: Colors.red),
+          _SummaryItem(
+            label: '합계',
+            amount: total,
+            color: total < 0 ? Colors.red : Colors.black87,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryItem extends StatelessWidget {
+  const _SummaryItem({
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+
+  final String label;
+  final int amount;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+        const SizedBox(height: 4),
+        Text(
+          '$amount원',
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 거래 한 줄: 카테고리(한글) + 메모 + 날짜 + 금액.
+class _TransactionTile extends StatelessWidget {
+  const _TransactionTile({
+    required this.transaction,
+    required this.categoryName,
+  });
+
+  final Transaction transaction;
+  final String categoryName;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = transaction.isIncome ? Colors.teal : Colors.red;
+    final sign = transaction.isIncome ? '+' : '-';
+    final memo = transaction.memo.trim();
+    return ListTile(
+      title: Text(categoryName),
+      subtitle: memo.isEmpty
+          ? Text(Transaction.formatDate(transaction.date))
+          : Text('${Transaction.formatDate(transaction.date)} · $memo'),
+      trailing: Text(
+        '$sign${transaction.amount}원',
+        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+}
