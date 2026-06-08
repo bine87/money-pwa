@@ -1,0 +1,102 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money/data/app_paths.dart';
+import 'package:money/data/transaction_repository.dart';
+import 'package:money/models/transaction.dart';
+
+void main() {
+  late Directory tempDir;
+  late TransactionRepository repo;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('money_tx_test');
+    final paths = await AppPaths.forRoot(tempDir);
+    repo = TransactionRepository(paths);
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  Transaction draft({
+    String id = '',
+    DateTime? date,
+    String type = 'expense',
+    int amount = 12000,
+    String categoryId = 'food',
+    String memo = '점심',
+  }) {
+    return Transaction(
+      id: id,
+      date: date ?? DateTime(2026, 6, 8),
+      type: type,
+      amount: amount,
+      categoryId: categoryId,
+      memo: memo,
+    );
+  }
+
+  group('TransactionRepository', () {
+    test('파일이 없으면 빈 리스트', () async {
+      expect(await repo.load(2026), isEmpty);
+    });
+
+    test('add는 날짜 기준 id(yyyyMMdd-NNN)를 생성한다', () async {
+      final a = await repo.add(draft());
+      final b = await repo.add(draft(memo: '저녁'));
+      expect(a.id, '20260608-001');
+      expect(b.id, '20260608-002');
+
+      final loaded = await repo.load(2026);
+      expect(loaded.length, 2);
+    });
+
+    test('날짜가 다르면 순번이 따로 매겨진다', () async {
+      final a = await repo.add(draft(date: DateTime(2026, 6, 8)));
+      final b = await repo.add(draft(date: DateTime(2026, 6, 9)));
+      expect(a.id, '20260608-001');
+      expect(b.id, '20260609-001');
+    });
+
+    test('연도가 다르면 파일이 분리된다', () async {
+      await repo.add(draft(date: DateTime(2026, 1, 1)));
+      await repo.add(draft(date: DateTime(2027, 1, 1)));
+      expect((await repo.load(2026)).length, 1);
+      expect((await repo.load(2027)).length, 1);
+    });
+
+    test('저장/로드 왕복에서 값이 보존된다(콤마 포함 메모)', () async {
+      final saved = await repo.add(draft(memo: '점심, 커피'));
+      final loaded = await repo.load(2026);
+      expect(loaded.single.id, saved.id);
+      expect(loaded.single.memo, '점심, 커피');
+      expect(loaded.single.amount, 12000);
+    });
+
+    test('update는 같은 id 거래를 교체한다', () async {
+      final a = await repo.add(draft());
+      await repo.update(a.copyWith(amount: 99000, memo: '수정됨'));
+      final loaded = await repo.load(2026);
+      expect(loaded.single.amount, 99000);
+      expect(loaded.single.memo, '수정됨');
+    });
+
+    test('없는 거래 update는 예외', () async {
+      expect(
+        () => repo.update(draft(id: '20260608-999')),
+        throwsStateError,
+      );
+    });
+
+    test('delete는 id로 삭제한다', () async {
+      final a = await repo.add(draft());
+      final b = await repo.add(draft(memo: '저녁'));
+      await repo.delete(2026, a.id);
+      final loaded = await repo.load(2026);
+      expect(loaded.single.id, b.id);
+    });
+  });
+}
