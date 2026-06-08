@@ -48,7 +48,7 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
   - 모델 단위 테스트
   - 커밋: `feat: add transaction & category models`
 
-- [ ] **Step 2 — 카테고리 저장소**  `상태: TODO`
+- [x] **Step 2 — 카테고리 저장소**  `상태: DONE`
   - `data/category_repository.dart`: categories.json 로딩, 없으면 기본 생성
   - `data/default_categories.dart`: Plan의 기본 카테고리(지출 9 + 수입 4)
   - 테스트
@@ -85,3 +85,4 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
 
 ## 변경 이력 (스텝 완료 시 한 줄씩 추가)
 - Step 1: models(Transaction, Category), data/app_paths, path_provider 추가, 모델 테스트 8개 통과.
+- Step 2: data/category_repository(load/save/loadByType, 없으면 기본 생성), data/default_categories(지출 9 + 수입 4), 저장소 테스트 5개 통과.
