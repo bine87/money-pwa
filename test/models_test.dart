@@ -1,0 +1,95 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money/models/category.dart';
+import 'package:money/models/transaction.dart';
+
+void main() {
+  group('Category', () {
+    test('JSON 직렬화/역직렬화 왕복', () {
+      const c = Category(
+        id: 'food',
+        name: '식비',
+        type: 'expense',
+        sortOrder: 10,
+      );
+      final restored = Category.fromJson(c.toJson());
+      expect(restored.id, 'food');
+      expect(restored.name, '식비');
+      expect(restored.type, 'expense');
+      expect(restored.sortOrder, 10);
+      expect(restored.isExpense, true);
+      expect(restored.isIncome, false);
+    });
+
+    test('sortOrder가 정수(num)로 들어와도 파싱된다', () {
+      final c = Category.fromJson({
+        'id': 'salary',
+        'name': '급여',
+        'type': 'income',
+        'sortOrder': 20,
+      });
+      expect(c.sortOrder, 20);
+      expect(c.isIncome, true);
+    });
+  });
+
+  group('Transaction', () {
+    test('CSV 셀 변환 왕복', () {
+      final t = Transaction(
+        id: '20260608-001',
+        date: DateTime(2026, 6, 8),
+        type: 'expense',
+        amount: 12000,
+        categoryId: 'food',
+        memo: '점심',
+      );
+      final cells = t.toCells();
+      expect(cells, ['20260608-001', '2026-06-08', 'expense', '12000', 'food', '점심']);
+
+      final restored = Transaction.fromCells(cells);
+      expect(restored.id, t.id);
+      expect(restored.date, t.date);
+      expect(restored.type, t.type);
+      expect(restored.amount, t.amount);
+      expect(restored.categoryId, t.categoryId);
+      expect(restored.memo, t.memo);
+    });
+
+    test('날짜 포맷은 0을 채워 yyyy-MM-dd로 만든다', () {
+      expect(Transaction.formatDate(DateTime(2026, 1, 5)), '2026-01-05');
+    });
+
+    test('날짜 파싱', () {
+      final d = Transaction.parseDate('2027-12-31');
+      expect(d.year, 2027);
+      expect(d.month, 12);
+      expect(d.day, 31);
+    });
+
+    test('컬럼 수가 맞지 않으면 예외', () {
+      expect(
+        () => Transaction.fromCells(['a', 'b', 'c']),
+        throwsFormatException,
+      );
+    });
+
+    test('잘못된 날짜 형식은 예외', () {
+      expect(() => Transaction.parseDate('2026/06/08'), throwsFormatException);
+    });
+
+    test('copyWith는 지정한 필드만 바꾼다', () {
+      final t = Transaction(
+        id: '20260608-001',
+        date: DateTime(2026, 6, 8),
+        type: 'expense',
+        amount: 12000,
+        categoryId: 'food',
+        memo: '점심',
+      );
+      final updated = t.copyWith(amount: 15000, memo: '저녁');
+      expect(updated.amount, 15000);
+      expect(updated.memo, '저녁');
+      expect(updated.id, t.id);
+      expect(updated.categoryId, t.categoryId);
+    });
+  });
+}

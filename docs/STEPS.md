@@ -1,0 +1,87 @@
+# Money App — 구현 스텝
+
+`docs/Plan.rtf`를 실행 가능한 스텝으로 분해한 문서.
+**세션 안정성을 위해 한 세션당 한 스텝**만 작업한다. 새 세션은 이 파일을 먼저 읽고
+`진행 상태`에서 다음 `TODO` 스텝부터 이어서 작업한다.
+
+## 작업 규칙 (Plan에서)
+- 서버/백엔드/로그인/회원가입/실시간동기화/SQLite **금지**
+- 데이터는 로컬 파일(CSV + JSON)로만 저장
+- 내부 데이터/코드/CSV 컬럼은 영어, UI는 한글
+- 과도한 추상화 금지, 읽기 쉬운 코드, 작은 파일 단위, 패키지 최소화
+- 기능 단위로 자동 커밋(사용자에게 묻지 않음). 커밋 메시지는 `feat:`/`fix:` 형식
+- 새 패키지 추가 시 이유 명시
+
+## 의존성 정책
+- `path_provider` — 모든 플랫폼에서 쓰기 가능한 앱 문서 디렉토리를 찾기 위해 필요. (승인됨)
+- CSV는 **수동 파싱/직렬화**로 처리(RFC4180 따옴표 규칙). 외부 의존성 줄여 장기 유지보수성 확보.
+- 숫자 천단위 포맷도 수동 헬퍼로 처리(intl 미사용).
+
+## 디렉토리 구조 (lib)
+```
+lib/
+├── main.dart
+├── models/         # Transaction, Category 등 순수 데이터 모델
+├── data/           # 파일 경로, CSV/JSON 저장소(repository)
+├── screens/        # 화면 단위 위젯
+└── widgets/        # 재사용 위젯
+```
+
+## 데이터 저장 위치 (런타임)
+앱 문서 디렉토리 하위 `money_data/`:
+```
+money_data/
+├── transactions/<year>.csv
+├── categories.json
+└── settings.json   # (MVP에서는 미사용, 후속)
+```
+CSV 컬럼: `id,date,type,amount,categoryId,memo`
+
+---
+
+## 스텝 목록 / 진행 상태
+
+- [x] **Step 1 — 데이터 기반**  `상태: DONE`
+  - 디렉토리 구조 생성, `path_provider` 추가
+  - `models/transaction.dart`, `models/category.dart` (파싱/직렬화 포함)
+  - `data/app_paths.dart` (저장 경로 헬퍼, 디렉토리 보장)
+  - 모델 단위 테스트
+  - 커밋: `feat: add transaction & category models`
+
+- [ ] **Step 2 — 카테고리 저장소**  `상태: TODO`
+  - `data/category_repository.dart`: categories.json 로딩, 없으면 기본 생성
+  - `data/default_categories.dart`: Plan의 기본 카테고리(지출 9 + 수입 4)
+  - 테스트
+  - 커밋: `feat: add category repository with defaults`
+
+- [ ] **Step 3 — CSV 거래 저장소**  `상태: TODO`
+  - `data/csv.dart`: RFC4180 인코딩/디코딩 유틸 + 테스트
+  - `data/transaction_repository.dart`: 연도별 CSV load/add/update/delete, ID 생성(`yyyyMMdd-NNN`)
+  - 테스트
+  - 커밋: `feat: add csv transaction storage`
+
+- [ ] **Step 4 — 앱 셸 + 거래 목록 + 월별 합계**  `상태: TODO`
+  - `main.dart` 교체, 앱 진입/초기화
+  - `screens/home_screen.dart`: 월 선택, 거래 목록(카테고리명 한글 표시), 월별 수입/지출/합계
+  - 빈 상태 처리
+  - 커밋: `feat: add transaction list and monthly summary`
+
+- [ ] **Step 5 — 거래 추가 화면 + 카테고리 선택**  `상태: TODO`
+  - `screens/transaction_form_screen.dart`: 날짜/구분/금액/카테고리/메모 입력
+  - 구분(income/expense)에 따라 카테고리 필터링
+  - 추가 후 목록 갱신
+  - 커밋: `feat: add transaction form`
+
+- [ ] **Step 6 — 거래 수정 / 삭제**  `상태: TODO`
+  - 목록 항목 탭 → 수정 폼(같은 화면 재사용), 삭제 버튼
+  - 커밋: `feat: add edit and delete transaction`
+
+- [ ] **Step 7 — 마무리/다듬기**  `상태: TODO`
+  - 금액 천단위 포맷, 정렬(최신 날짜 우선), 데스크톱/안드로이드 레이아웃 점검
+  - `flutter analyze` 정리
+  - 커밋: `polish: formatting and layout`
+
+---
+
+## 변경 이력 (스텝 완료 시 한 줄씩 추가)
+- Step 1: models(Transaction, Category), data/app_paths, path_provider 추가, 모델 테스트 8개 통과.
