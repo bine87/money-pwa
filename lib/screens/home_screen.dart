@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../format.dart';
+import '../data/backup_service.dart';
 import '../data/category_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
+import 'backup_screen.dart';
 import 'category_screen.dart';
 import 'transaction_form_screen.dart';
 
@@ -16,10 +18,12 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.categories,
     required this.transactions,
+    required this.backup,
   });
 
   final CategoryRepository categories;
   final TransactionRepository transactions;
+  final BackupService backup;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -104,6 +108,17 @@ class _HomeScreenState extends State<HomeScreen> {
     await _load();
   }
 
+  /// 백업/불러오기 화면을 열고, 복원됐으면(=pop(true)) 데이터를 다시 읽는다.
+  Future<void> _openBackup() async {
+    final restored = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BackupScreen(service: widget.backup),
+      ),
+    );
+    if (restored == true) await _load();
+  }
+
   void _changeMonth(int delta) {
     final next = DateTime(_month.year, _month.month + delta);
     final yearChanged = next.year != _month.year;
@@ -144,6 +159,11 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _loading ? null : _openCategories,
             icon: const Icon(Icons.category_outlined),
             tooltip: '카테고리 관리',
+          ),
+          IconButton(
+            onPressed: _loading ? null : _openBackup,
+            icon: const Icon(Icons.backup_outlined),
+            tooltip: '백업 / 불러오기',
           ),
         ],
       ),
