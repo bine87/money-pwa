@@ -5,6 +5,7 @@ import '../data/category_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
+import 'category_screen.dart';
 import 'transaction_form_screen.dart';
 
 /// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/합계를 보여준다.
@@ -89,6 +90,20 @@ class _HomeScreenState extends State<HomeScreen> {
     if (changed == true) await _load();
   }
 
+  /// 카테고리 관리 화면을 열고, 돌아오면 카테고리·목록을 다시 읽는다.
+  Future<void> _openCategories() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CategoryScreen(
+          categories: widget.categories,
+          transactions: widget.transactions,
+        ),
+      ),
+    );
+    await _load();
+  }
+
   void _changeMonth(int delta) {
     final next = DateTime(_month.year, _month.month + delta);
     final yearChanged = next.year != _month.year;
@@ -110,12 +125,28 @@ class _HomeScreenState extends State<HomeScreen> {
     return list;
   }
 
-  String _categoryName(String id) => _categoryById[id]?.name ?? id;
+  /// 거래 목록에 보여줄 카테고리 라벨. 소분류면 "대분류 · 소분류"로 표시한다.
+  String _categoryLabel(String id) {
+    final category = _categoryById[id];
+    if (category == null) return id;
+    if (category.isTopLevel) return category.name;
+    final parent = _categoryById[category.parentId];
+    return parent == null ? category.name : '${parent.name} · ${category.name}';
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('가계부')),
+      appBar: AppBar(
+        title: const Text('가계부'),
+        actions: [
+          IconButton(
+            onPressed: _loading ? null : _openCategories,
+            icon: const Icon(Icons.category_outlined),
+            tooltip: '카테고리 관리',
+          ),
+        ],
+      ),
       floatingActionButton: _loading
           ? null
           : FloatingActionButton(
@@ -159,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final t = transactions[index];
         return _TransactionTile(
           transaction: t,
-          categoryName: _categoryName(t.categoryId),
+          categoryName: _categoryLabel(t.categoryId),
           onTap: () => _openEditForm(t),
         );
       },

@@ -41,10 +41,21 @@ class CategoryRepository {
     return all.where((c) => c.type == type).toList();
   }
 
+  /// type → 대분류 순 → (각 대분류 바로 뒤에 그 소분류들) 순으로 정렬한다.
+  /// 이렇게 두면 `.where(isTopLevel)` / `.where(parentId == x)`가 각각 sortOrder
+  /// 오름차순을 그대로 돌려준다(필터는 순서를 보존하므로).
   List<Category> _sorted(List<Category> categories) {
+    final byId = {for (final c in categories) c.id: c};
+    int groupOrder(Category c) =>
+        c.isTopLevel ? c.sortOrder : (byId[c.parentId]?.sortOrder ?? c.sortOrder);
     final sorted = [...categories];
     sorted.sort((a, b) {
       if (a.type != b.type) return a.type.compareTo(b.type);
+      final ga = groupOrder(a);
+      final gb = groupOrder(b);
+      if (ga != gb) return ga.compareTo(gb);
+      // 같은 대분류 그룹 안에서는 대분류가 먼저, 그 뒤로 소분류 sortOrder순.
+      if (a.isTopLevel != b.isTopLevel) return a.isTopLevel ? -1 : 1;
       return a.sortOrder.compareTo(b.sortOrder);
     });
     return sorted;

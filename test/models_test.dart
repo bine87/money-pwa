@@ -6,18 +6,32 @@ void main() {
   group('Category', () {
     test('JSON 직렬화/역직렬화 왕복', () {
       const c = Category(
-        id: 'food',
-        name: '식비',
+        id: 'food_dining',
+        name: '외식',
         type: 'expense',
+        parentId: 'food',
         sortOrder: 10,
       );
       final restored = Category.fromJson(c.toJson());
-      expect(restored.id, 'food');
-      expect(restored.name, '식비');
+      expect(restored.id, 'food_dining');
+      expect(restored.name, '외식');
       expect(restored.type, 'expense');
+      expect(restored.parentId, 'food');
+      expect(restored.isTopLevel, false);
       expect(restored.sortOrder, 10);
       expect(restored.isExpense, true);
       expect(restored.isIncome, false);
+    });
+
+    test('parentId가 없는 옛 JSON은 대분류로 본다', () {
+      final c = Category.fromJson({
+        'id': 'food',
+        'name': '식비',
+        'type': 'expense',
+        'sortOrder': 10,
+      });
+      expect(c.parentId, '');
+      expect(c.isTopLevel, true);
     });
 
     test('sortOrder가 정수(num)로 들어와도 파싱된다', () {

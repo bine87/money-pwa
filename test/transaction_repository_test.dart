@@ -95,5 +95,39 @@ void main() {
       final loaded = await repo.load(2026);
       expect(loaded.single.id, b.id);
     });
+
+    test('years는 파일이 있는 연도를 오름차순으로 돌려준다', () async {
+      await repo.add(draft(date: DateTime(2027, 1, 1)));
+      await repo.add(draft(date: DateTime(2025, 1, 1)));
+      await repo.add(draft(date: DateTime(2026, 1, 1)));
+      expect(await repo.years(), [2025, 2026, 2027]);
+    });
+
+    test('replaceCategory는 모든 연도에서 categoryId를 바꾼다', () async {
+      await repo.add(draft(date: DateTime(2026, 1, 1), categoryId: 'taxi'));
+      await repo.add(draft(date: DateTime(2027, 1, 1), categoryId: 'taxi'));
+      await repo.add(draft(date: DateTime(2026, 2, 1), categoryId: 'food'));
+
+      final moved = await repo.replaceCategory({'taxi'}, 'uncategorized_expense');
+
+      expect(moved, 2);
+      final y2026 = await repo.load(2026);
+      final y2027 = await repo.load(2027);
+      expect(
+        y2026.where((t) => t.categoryId == 'uncategorized_expense').length,
+        1,
+      );
+      expect(y2026.where((t) => t.categoryId == 'food').length, 1);
+      expect(y2027.single.categoryId, 'uncategorized_expense');
+    });
+
+    test('replaceCategory는 여러 id를 한 번에 옮기고 빈 집합이면 0', () async {
+      await repo.add(draft(categoryId: 'taxi'));
+      await repo.add(draft(categoryId: 'bus'));
+      expect(await repo.replaceCategory({}, 'x'), 0);
+      final moved = await repo.replaceCategory({'taxi', 'bus'}, 'uncat');
+      expect(moved, 2);
+      expect((await repo.load(2026)).every((t) => t.categoryId == 'uncat'), true);
+    });
   });
 }

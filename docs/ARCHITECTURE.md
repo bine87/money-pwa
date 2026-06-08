@@ -21,19 +21,31 @@ lib/
 ├── format.dart                       금액 천단위/「원」 포맷 헬퍼
 ├── models/                           순수 데이터 모델 (Flutter 의존 없음)
 │   ├── transaction.dart              Transaction: CSV 한 행과 1:1, 날짜 파싱/직렬화 포함
-│   └── category.dart                 Category: categories.json 한 항목과 1:1, JSON 변환
+│   └── category.dart                 Category: categories.json 한 항목과 1:1. parentId로 2단계 트리
 ├── data/                             파일 경로 + 저장소(repository) 계층
 │   ├── app_paths.dart                AppPaths: money_data/ 경로 헬퍼, 디렉토리 보장
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
-│   ├── default_categories.dart       기본 카테고리 13개(지출 9 + 수입 4)
-│   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType
-│   └── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete
+│   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
+│   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
+│   └── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록 + FAB
-    └── transaction_form_screen.dart  거래 추가/수정/삭제 폼
+    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록 + FAB + 카테고리 관리 진입
+    ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제
+    └── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (대분류→소분류 2단 드롭다운)
 ```
 > `widgets/` 디렉토리는 계획상 존재하나 아직 없음. 재사용 위젯은 현재 각 화면 파일 내 private 위젯
 > (`_MonthSelector`, `_SummaryBar`, `_TransactionTile`, `_DateField`)으로 둔다.
+
+## 카테고리 (2단계 트리)
+- **대분류**(top-level): `parentId`가 빈 문자열. 예: 교통.
+- **소분류**(child): `parentId`가 대분류 id를 가리킴. 예: 교통 > 택시.
+- **거래가 가리키는 카테고리**: 소분류가 있으면 소분류 id, 대분류가 leaf(자식 없음)면 대분류 id.
+- **미분류**: type별 보호 카테고리(`uncategorized_expense`/`uncategorized_income`). 삭제 불가.
+  사용 중인 카테고리를 삭제하면 그 거래(대분류 삭제 시 하위 소분류 포함)는 같은 type의 미분류로
+  `TransactionRepository.replaceCategory`로 일괄 변경된다.
+- **정렬**: `_sorted`가 type → 대분류 sortOrder → (대분류 바로 뒤 그 소분류 sortOrder순)으로 둔다.
+  따라서 `.where(isTopLevel)` / `.where(parentId == x)`가 각각 sortOrder 오름차순을 그대로 돌려준다.
+- **하위호환**: `parentId`는 후속 필드라 옛 categories.json엔 없을 수 있음 → 없으면 대분류로 간주.
 
 ## 데이터 저장 (런타임)
 앱 문서 디렉토리 하위 `money_data/`:

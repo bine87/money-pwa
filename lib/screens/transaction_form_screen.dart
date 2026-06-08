@@ -7,7 +7,8 @@ import '../models/transaction.dart';
 /// 거래 추가/수정 화면.
 ///
 /// 날짜 / 구분(수입·지출) / 금액 / 카테고리 / 메모를 입력받아 저장한다.
-/// 구분을 바꾸면 카테고리 목록이 해당 구분으로 필터링된다.
+/// 카테고리는 대분류 → 소분류 2단 드롭다운으로 고른다.
+/// 선택한 대분류에 소분류가 없으면 대분류 자체가 거래의 카테고리가 된다.
 /// [existing]이 주어지면 수정 모드로 동작한다(필드 미리 채움 + 삭제 버튼).
 /// 변경(추가/수정/삭제)이 일어나면 `Navigator.pop(context, true)`로 알린다.
 class TransactionFormScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class TransactionFormScreen extends StatefulWidget {
     this.existing,
   });
 
-  /// 전체 카테고리. 구분에 따라 화면에서 필터링한다.
+  /// 전체 카테고리(대분류·소분류 모두). 구분/대분류에 따라 화면에서 필터링한다.
   final List<Category> categories;
   final TransactionRepository transactions;
 
@@ -36,7 +37,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   DateTime _date = DateTime.now();
   String _type = 'expense';
-  Category? _category;
+  Category? _parent; // 선택한 대분류
+  Category? _child; // 선택한 소분류(대분류가 leaf면 null)
   bool _saving = false;
 
   bool get _isEdit => widget.existing != null;
@@ -50,17 +52,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       _type = existing.type;
       _amountController.text = existing.amount.toString();
       _memoController.text = existing.memo;
-      for (final c in _categoriesForType) {
-        if (c.id == existing.categoryId) {
-          _category = c;
-          break;
-        }
-      }
+      _applyCategoryId(existing.categoryId);
     }
-    // 추가 모드이거나, 수정 대상 카테고리를 못 찾은 경우 첫 항목으로 대체.
-    _category ??= _categoriesForType.isNotEmpty
-        ? _categoriesForType.first
-        : null;
+    _ensureSelection();
   }
 
   @override
@@ -70,16 +64,84 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     super.dispose();
   }
 
-  /// 현재 구분에 해당하는 카테고리만 추린다. (이미 정렬된 목록이라고 가정)
-  List<Category> get _categoriesForType =>
-      widget.categories.where((c) => c.type == _type).toList();
+  /// 현재 구분(type)의 대분류 목록. (이미 정렬된 목록이라고 가정)
+  List<Category> get _parents =>
+      widget.categories.where((c) => c.type == _type && c.isTopLevel).toList();
+
+  /// 특정 대분류의 소분류 목록.
+  List<Category> _childrenOf(Category parent) =>
+      widget.categories.where((c) => c.parentId == parent.id).toList();
+
+  /// 저장에 쓸 카테고리 id. 소분류가 있으면 소분류, 없으면 대분류 자체.
+  String? get _selectedCategoryId {
+    final parent = _parent;
+    if (parent == null) return null;
+    return _childrenOf(parent).isEmpty ? parent.id : _child?.id;
+  }
+
+  /// 기존 거래의 categoryId로부터 대분류/소분류 선택을 복원한다.
+  void _applyCategoryId(String categoryId) {
+    for (final c in widget.categories) {
+      if (c.id != categoryId) continue;
+      if (c.isTopLevel) {
+        _parent = c;
+      } else {
+        _child = c;
+        for (final p in widget.categories) {
+          if (p.id == c.parentId) {
+            _parent = p;
+            break;
+          }
+        }
+      }
+      return;
+    }
+  }
+
+  /// 현재 type에 맞게 대분류/소분류 선택을 유효한 값으로 맞춘다.
+  void _ensureSelection() {
+    final parents = _parents;
+    final parent = _parent;
+    if (parent == null || !parents.any((p) => p.id == parent.id)) {
+      _parent = parents.isEmpty ? null : parents.first;
+      _child = null;
+    }
+    _ensureChild();
+  }
+
+  /// 현재 대분류에 맞게 소분류 선택을 맞춘다. (소분류 없으면 null)
+  void _ensureChild() {
+    final parent = _parent;
+    if (parent == null) {
+      _child = null;
+      return;
+    }
+    final children = _childrenOf(parent);
+    if (children.isEmpty) {
+      _child = null;
+      return;
+    }
+    final child = _child;
+    if (child == null || !children.any((c) => c.id == child.id)) {
+      _child = children.first;
+    }
+  }
 
   void _changeType(String type) {
     if (type == _type) return;
     setState(() {
       _type = type;
-      final list = _categoriesForType;
-      _category = list.isNotEmpty ? list.first : null;
+      _parent = null;
+      _child = null;
+      _ensureSelection();
+    });
+  }
+
+  void _changeParent(Category? parent) {
+    setState(() {
+      _parent = parent;
+      _child = null;
+      _ensureChild();
     });
   }
 
@@ -95,8 +157,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final category = _category;
-    if (category == null) return;
+    final categoryId = _selectedCategoryId;
+    if (categoryId == null) return;
 
     setState(() => _saving = true);
     final amount = int.parse(_amountController.text.trim());
@@ -111,7 +173,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           date: _date,
           type: _type,
           amount: amount,
-          categoryId: category.id,
+          categoryId: categoryId,
           memo: memo,
         ),
       );
@@ -122,7 +184,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           date: _date,
           type: _type,
           amount: amount,
-          categoryId: category.id,
+          categoryId: categoryId,
           memo: memo,
         ),
       );
@@ -135,7 +197,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           date: _date,
           type: _type,
           amount: amount,
-          categoryId: category.id,
+          categoryId: categoryId,
           memo: memo,
         ),
       );
@@ -176,7 +238,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final categories = _categoriesForType;
+    final parents = _parents;
+    final children = _parent == null ? <Category>[] : _childrenOf(_parent!);
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEdit ? '거래 수정' : '거래 추가'),
@@ -226,19 +289,39 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
+                // 대분류 선택. type이 바뀌면 key가 바뀌어 새 값으로 다시 그려진다.
                 DropdownButtonFormField<Category>(
-                  initialValue: _category,
+                  key: ValueKey('parent-$_type'),
+                  initialValue: _parent,
                   decoration: const InputDecoration(
-                    labelText: '카테고리',
+                    labelText: '대분류',
                     border: OutlineInputBorder(),
                   ),
                   items: [
-                    for (final c in categories)
+                    for (final c in parents)
                       DropdownMenuItem(value: c, child: Text(c.name)),
                   ],
-                  onChanged: (c) => setState(() => _category = c),
-                  validator: (value) => value == null ? '카테고리를 선택하세요.' : null,
+                  onChanged: _changeParent,
+                  validator: (value) => value == null ? '대분류를 선택하세요.' : null,
                 ),
+                if (children.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  // 소분류 선택. 대분류가 바뀌면 key가 바뀌어 다시 그려진다.
+                  DropdownButtonFormField<Category>(
+                    key: ValueKey('child-${_parent?.id}'),
+                    initialValue: _child,
+                    decoration: const InputDecoration(
+                      labelText: '소분류',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final c in children)
+                        DropdownMenuItem(value: c, child: Text(c.name)),
+                    ],
+                    onChanged: (c) => setState(() => _child = c),
+                    validator: (value) => value == null ? '소분류를 선택하세요.' : null,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _memoController,

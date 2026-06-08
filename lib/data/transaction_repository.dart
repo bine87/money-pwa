@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../models/transaction.dart';
 import 'app_paths.dart';
 import 'csv.dart';
@@ -10,6 +12,42 @@ class TransactionRepository {
   TransactionRepository(this.paths);
 
   final AppPaths paths;
+
+  /// 거래 CSV 파일이 존재하는 연도 목록(오름차순).
+  Future<List<int>> years() async {
+    final dir = paths.transactionsDir;
+    if (!await dir.exists()) return [];
+    final years = <int>[];
+    await for (final entity in dir.list()) {
+      if (entity is! File || !entity.path.endsWith('.csv')) continue;
+      final name = entity.uri.pathSegments.last;
+      final year = int.tryParse(name.substring(0, name.length - 4));
+      if (year != null) years.add(year);
+    }
+    years.sort();
+    return years;
+  }
+
+  /// 모든 연도에 걸쳐 categoryId가 [oldIds]에 속한 거래를 [newId]로 바꾼다.
+  /// 카테고리 삭제 시 기존 거래를 "미분류"로 일괄 이동하는 데 쓴다.
+  /// 변경된 거래 수를 돌려준다.
+  Future<int> replaceCategory(Set<String> oldIds, String newId) async {
+    if (oldIds.isEmpty) return 0;
+    var changed = 0;
+    for (final year in await years()) {
+      final list = await load(year);
+      var dirty = false;
+      for (var i = 0; i < list.length; i++) {
+        if (oldIds.contains(list[i].categoryId)) {
+          list[i] = list[i].copyWith(categoryId: newId);
+          changed++;
+          dirty = true;
+        }
+      }
+      if (dirty) await _save(year, list);
+    }
+    return changed;
+  }
 
   /// 해당 연도의 거래를 모두 읽어온다. 파일이 없으면 빈 리스트.
   Future<List<Transaction>> load(int year) async {
