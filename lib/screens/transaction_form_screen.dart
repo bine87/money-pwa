@@ -39,8 +39,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   DateTime _date = DateTime.now();
   String _type = 'expense';
-  Category? _parent; // 선택한 대분류
-  Category? _child; // 선택한 소분류(대분류가 leaf면 null)
+
+  /// 거래가 가리킬 카테고리. 소분류가 있으면 소분류, 없으면 leaf 대분류.
+  Category? _category;
   bool _saving = false;
 
   bool get _isEdit => widget.existing != null;
@@ -67,65 +68,51 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   }
 
   /// 현재 구분(type)의 대분류 목록. (이미 정렬된 목록이라고 가정)
-  List<Category> get _parents =>
+  List<Category> get _topLevels =>
       widget.categories.where((c) => c.type == _type && c.isTopLevel).toList();
 
   /// 특정 대분류의 소분류 목록.
   List<Category> _childrenOf(Category parent) =>
       widget.categories.where((c) => c.parentId == parent.id).toList();
 
-  /// 저장에 쓸 카테고리 id. 소분류가 있으면 소분류, 없으면 대분류 자체.
-  String? get _selectedCategoryId {
-    final parent = _parent;
-    if (parent == null) return null;
-    return _childrenOf(parent).isEmpty ? parent.id : _child?.id;
+  /// 거래가 가리킬 수 있는 카테고리(소분류 또는 자식 없는 leaf 대분류) 목록.
+  List<Category> get _selectable => [
+    for (final c in widget.categories)
+      if (c.type == _type && (!c.isTopLevel || _childrenOf(c).isEmpty)) c,
+  ];
+
+  /// [category]의 대분류. 이미 대분류면 자기 자신, 못 찾으면 null.
+  Category? _parentOf(Category category) {
+    if (category.isTopLevel) return category;
+    for (final p in widget.categories) {
+      if (p.id == category.parentId) return p;
+    }
+    return null;
   }
 
-  /// 기존 거래의 categoryId로부터 대분류/소분류 선택을 복원한다.
+  /// 카테고리 필드/항목에 보여줄 텍스트. 소분류면 "대분류 > 소분류".
+  String _labelOf(Category category) {
+    if (category.isTopLevel) return category.name;
+    final parent = _parentOf(category);
+    return parent == null ? category.name : '${parent.name} > ${category.name}';
+  }
+
+  /// 기존 거래의 categoryId로부터 선택을 복원한다.
   void _applyCategoryId(String categoryId) {
     for (final c in widget.categories) {
-      if (c.id != categoryId) continue;
-      if (c.isTopLevel) {
-        _parent = c;
-      } else {
-        _child = c;
-        for (final p in widget.categories) {
-          if (p.id == c.parentId) {
-            _parent = p;
-            break;
-          }
-        }
+      if (c.id == categoryId) {
+        _category = c;
+        return;
       }
-      return;
     }
   }
 
-  /// 현재 type에 맞게 대분류/소분류 선택을 유효한 값으로 맞춘다.
+  /// 현재 type에 맞게 선택을 유효한 값으로 맞춘다. (없으면 첫 항목)
   void _ensureSelection() {
-    final parents = _parents;
-    final parent = _parent;
-    if (parent == null || !parents.any((p) => p.id == parent.id)) {
-      _parent = parents.isEmpty ? null : parents.first;
-      _child = null;
-    }
-    _ensureChild();
-  }
-
-  /// 현재 대분류에 맞게 소분류 선택을 맞춘다. (소분류 없으면 null)
-  void _ensureChild() {
-    final parent = _parent;
-    if (parent == null) {
-      _child = null;
-      return;
-    }
-    final children = _childrenOf(parent);
-    if (children.isEmpty) {
-      _child = null;
-      return;
-    }
-    final child = _child;
-    if (child == null || !children.any((c) => c.id == child.id)) {
-      _child = children.first;
+    final selectable = _selectable;
+    final current = _category;
+    if (current == null || !selectable.any((c) => c.id == current.id)) {
+      _category = selectable.isEmpty ? null : selectable.first;
     }
   }
 
@@ -133,18 +120,21 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (type == _type) return;
     setState(() {
       _type = type;
-      _parent = null;
-      _child = null;
+      _category = null;
       _ensureSelection();
     });
   }
 
-  void _changeParent(Category? parent) {
-    setState(() {
-      _parent = parent;
-      _child = null;
-      _ensureChild();
-    });
+  /// 카테고리 선택 시트를 연다. 대분류를 고르면 같은 시트에서 바로 소분류를 고른다.
+  Future<void> _pickCategory() async {
+    final picked = await showModalBottomSheet<Category>(
+      context: context,
+      builder: (_) => _CategoryPicker(
+        topLevels: _topLevels,
+        childrenOf: _childrenOf,
+      ),
+    );
+    if (picked != null && mounted) setState(() => _category = picked);
   }
 
   Future<void> _pickDate() async {
@@ -159,7 +149,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final categoryId = _selectedCategoryId;
+    final categoryId = _category?.id;
     if (categoryId == null) return;
 
     setState(() => _saving = true);
@@ -240,8 +230,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final parents = _parents;
-    final children = _parent == null ? <Category>[] : _childrenOf(_parent!);
+    final category = _category;
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEdit ? '거래 수정' : '거래 추가'),
@@ -291,39 +280,11 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-                // 대분류 선택. type이 바뀌면 key가 바뀌어 새 값으로 다시 그려진다.
-                DropdownButtonFormField<Category>(
-                  key: ValueKey('parent-$_type'),
-                  initialValue: _parent,
-                  decoration: const InputDecoration(
-                    labelText: '대분류',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final c in parents)
-                      DropdownMenuItem(value: c, child: Text(c.name)),
-                  ],
-                  onChanged: _changeParent,
-                  validator: (value) => value == null ? '대분류를 선택하세요.' : null,
+                // 카테고리 선택. 탭하면 대분류→소분류를 한 시트에서 고른다.
+                _CategoryField(
+                  label: category == null ? null : _labelOf(category),
+                  onTap: _pickCategory,
                 ),
-                if (children.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  // 소분류 선택. 대분류가 바뀌면 key가 바뀌어 다시 그려진다.
-                  DropdownButtonFormField<Category>(
-                    key: ValueKey('child-${_parent?.id}'),
-                    initialValue: _child,
-                    decoration: const InputDecoration(
-                      labelText: '소분류',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final c in children)
-                        DropdownMenuItem(value: c, child: Text(c.name)),
-                    ],
-                    onChanged: (c) => setState(() => _child = c),
-                    validator: (value) => value == null ? '소분류를 선택하세요.' : null,
-                  ),
-                ],
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _memoController,
@@ -371,6 +332,121 @@ class _DateField extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 선택한 카테고리를 "대분류 > 소분류" 텍스트로 보여주고, 탭하면 선택 시트를 연다.
+class _CategoryField extends StatelessWidget {
+  const _CategoryField({required this.label, required this.onTap});
+
+  /// 표시할 텍스트. null이면 아직 선택 안 됨.
+  final String? label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: '카테고리',
+          border: OutlineInputBorder(),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label ?? '카테고리를 선택하세요',
+              style: label == null
+                  ? const TextStyle(color: Colors.grey)
+                  : null,
+            ),
+            const Icon(Icons.arrow_drop_down),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 카테고리 선택 시트. 대분류를 고르면 같은 시트에서 바로 소분류를 보여준다.
+/// 소분류가 없는 대분류는 그 자체가 선택 결과가 된다. 결과는 Navigator.pop으로 돌려준다.
+class _CategoryPicker extends StatefulWidget {
+  const _CategoryPicker({required this.topLevels, required this.childrenOf});
+
+  final List<Category> topLevels;
+  final List<Category> Function(Category) childrenOf;
+
+  @override
+  State<_CategoryPicker> createState() => _CategoryPickerState();
+}
+
+class _CategoryPickerState extends State<_CategoryPicker> {
+  /// 소분류를 보고 있는 대분류. null이면 대분류 목록을 보여준다.
+  Category? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = _open;
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: open == null ? _topLevelView() : _childView(open),
+      ),
+    );
+  }
+
+  /// 대분류 목록. 소분류가 있으면 화살표를 보여주고 탭 시 소분류로 들어간다.
+  List<Widget> _topLevelView() {
+    return [
+      const ListTile(title: Text('카테고리 선택')),
+      const Divider(height: 1),
+      Flexible(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final c in widget.topLevels)
+              ListTile(
+                title: Text(c.name),
+                trailing: widget.childrenOf(c).isEmpty
+                    ? null
+                    : const Icon(Icons.chevron_right),
+                onTap: () {
+                  if (widget.childrenOf(c).isEmpty) {
+                    Navigator.pop(context, c);
+                  } else {
+                    setState(() => _open = c);
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// 특정 대분류의 소분류 목록. 맨 위 항목으로 대분류 목록으로 돌아간다.
+  List<Widget> _childView(Category parent) {
+    return [
+      ListTile(
+        leading: const Icon(Icons.arrow_back),
+        title: Text(parent.name),
+        onTap: () => setState(() => _open = null),
+      ),
+      const Divider(height: 1),
+      Flexible(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final c in widget.childrenOf(parent))
+              ListTile(
+                title: Text(c.name),
+                onTap: () => Navigator.pop(context, c),
+              ),
+          ],
+        ),
+      ),
+    ];
   }
 }
 

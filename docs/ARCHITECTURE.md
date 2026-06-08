@@ -31,10 +31,10 @@ lib/
 └── screens/                          화면 위젯
     ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록 + FAB + 카테고리 관리 진입
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제
-    └── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (대분류→소분류 2단 드롭다운)
+    └── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
 ```
 > `widgets/` 디렉토리는 계획상 존재하나 아직 없음. 재사용 위젯은 현재 각 화면 파일 내 private 위젯
-> (`_MonthSelector`, `_SummaryBar`, `_TransactionTile`, `_DateField`)으로 둔다.
+> (`_MonthSelector`, `_SummaryBar`, `_TransactionTile`, `_DateField`, `_CategoryField`, `_CategoryPicker`)으로 둔다.
 
 ## 카테고리 (2단계 트리)
 - **대분류**(top-level): `parentId`가 빈 문자열. 예: 교통.
