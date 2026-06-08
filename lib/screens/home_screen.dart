@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../format.dart';
 import '../data/category_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
@@ -98,7 +99,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 현재 달에 속하는 거래만 최신 날짜순으로 추려낸다.
   List<Transaction> get _monthTransactions {
     final list = _yearTransactions
-        .where((t) => t.date.year == _month.year && t.date.month == _month.month)
+        .where(
+          (t) => t.date.year == _month.year && t.date.month == _month.month,
+        )
         .toList();
     list.sort((a, b) {
       final byDate = b.date.compareTo(a.date);
@@ -121,17 +124,23 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                _MonthSelector(
-                  month: _month,
-                  onPrev: () => _changeMonth(-1),
-                  onNext: () => _changeMonth(1),
+          : Center(
+              // 데스크톱 등 넓은 창에서 내용이 과하게 늘어나지 않도록 폭을 제한한다.
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Column(
+                  children: [
+                    _MonthSelector(
+                      month: _month,
+                      onPrev: () => _changeMonth(-1),
+                      onNext: () => _changeMonth(1),
+                    ),
+                    _SummaryBar(transactions: _monthTransactions),
+                    const Divider(height: 1),
+                    Expanded(child: _buildList()),
+                  ],
                 ),
-                _SummaryBar(transactions: _monthTransactions),
-                const Divider(height: 1),
-                Expanded(child: _buildList()),
-              ],
+              ),
             ),
     );
   }
@@ -140,10 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final transactions = _monthTransactions;
     if (transactions.isEmpty) {
       return const Center(
-        child: Text(
-          '이 달의 거래가 없습니다.',
-          style: TextStyle(color: Colors.grey),
-        ),
+        child: Text('이 달의 거래가 없습니다.', style: TextStyle(color: Colors.grey)),
       );
     }
     return ListView.separated(
@@ -180,18 +186,12 @@ class _MonthSelector extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          IconButton(
-            onPressed: onPrev,
-            icon: const Icon(Icons.chevron_left),
-          ),
+          IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
           Text(
             '${month.year}년 ${month.month}월',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          IconButton(
-            onPressed: onNext,
-            icon: const Icon(Icons.chevron_right),
-          ),
+          IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
         ],
       ),
     );
@@ -252,7 +252,7 @@ class _SummaryItem extends StatelessWidget {
         Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
         const SizedBox(height: 4),
         Text(
-          '$amount원',
+          formatAmount(amount),
           style: TextStyle(
             color: color,
             fontWeight: FontWeight.bold,
@@ -288,7 +288,7 @@ class _TransactionTile extends StatelessWidget {
           ? Text(Transaction.formatDate(transaction.date))
           : Text('${Transaction.formatDate(transaction.date)} · $memo'),
       trailing: Text(
-        '$sign${transaction.amount}원',
+        formatAmount(transaction.amount, sign: sign),
         style: TextStyle(color: color, fontWeight: FontWeight.bold),
       ),
     );

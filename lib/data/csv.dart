@@ -24,7 +24,10 @@ class Csv {
 
   static String _encodeCell(String cell) {
     final needsQuote =
-        cell.contains(',') || cell.contains('"') || cell.contains('\n') || cell.contains('\r');
+        cell.contains(',') ||
+        cell.contains('"') ||
+        cell.contains('\n') ||
+        cell.contains('\r');
     if (!needsQuote) return cell;
     final escaped = cell.replaceAll('"', '""');
     return '"$escaped"';

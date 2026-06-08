@@ -62,14 +62,7 @@ class Transaction {
 
   /// CSV 한 행(셀 리스트)으로 변환한다. 따옴표 처리는 CSV 인코더가 담당한다.
   List<String> toCells() {
-    return [
-      id,
-      formatDate(date),
-      type,
-      amount.toString(),
-      categoryId,
-      memo,
-    ];
+    return [id, formatDate(date), type, amount.toString(), categoryId, memo];
   }
 
   Transaction copyWith({

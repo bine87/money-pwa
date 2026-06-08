@@ -43,7 +43,14 @@ void main() {
         memo: '점심',
       );
       final cells = t.toCells();
-      expect(cells, ['20260608-001', '2026-06-08', 'expense', '12000', 'food', '점심']);
+      expect(cells, [
+        '20260608-001',
+        '2026-06-08',
+        'expense',
+        '12000',
+        'food',
+        '점심',
+      ]);
 
       final restored = Transaction.fromCells(cells);
       expect(restored.id, t.id);

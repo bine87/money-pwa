@@ -76,7 +76,7 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
   - 목록 항목 탭 → 수정 폼(같은 화면 재사용), 삭제 버튼
   - 커밋: `feat: add edit and delete transaction`
 
-- [ ] **Step 7 — 마무리/다듬기**  `상태: TODO`
+- [x] **Step 7 — 마무리/다듬기**  `상태: DONE`
   - 금액 천단위 포맷, 정렬(최신 날짜 우선), 데스크톱/안드로이드 레이아웃 점검
   - `flutter analyze` 정리
   - 커밋: `polish: formatting and layout`
@@ -90,3 +90,4 @@ CSV 컬럼: `id,date,type,amount,categoryId,memo`
 - Step 4: main.dart 교체(AppPaths 초기화 후 저장소 주입), screens/home_screen(월 선택 ←/→, 월별 수입/지출/합계 요약, 거래 목록 카테고리 한글 표시·최신 날짜순, 빈 상태 안내). 기본 카운터 위젯 테스트 삭제(Step 4는 위젯 테스트 비요구, MyApp 제거로 무효). analyze 0건, 테스트 28개 통과.
 - Step 5: screens/transaction_form_screen(날짜 선택기·구분 SegmentedButton·금액 검증·구분별 카테고리 드롭다운·메모). home_screen에 FAB 추가→폼 열고 저장 시 목록 재로딩. analyze 0건, 테스트 28개 통과.
 - Step 6: transaction_form_screen에 existing 인자로 수정 모드 추가(필드 미리 채움·제목/버튼 "수정"·AppBar 삭제 버튼+확인 다이얼로그). 수정 시 연도 변경되면 기존 연도에서 delete 후 새 연도에 새 id로 add, 같은 연도면 id 유지 update. home_screen 목록 항목 탭→수정 폼 열기, 변경 시 재로딩. analyze 0건, 테스트 28개 통과.
+- Step 7: lib/format.dart(천단위 콤마 헬퍼 formatThousands/formatAmount, intl 미사용) 추가→home_screen 요약·목록 금액에 적용. home/form body를 Center+ConstrainedBox(maxWidth 600)로 감싸 데스크톱 넓은 창 레이아웃 점검. 정렬은 Step 4의 최신 날짜순 유지 확인. dart format 적용, format_test 5개 추가. analyze 0건, 테스트 33개 통과.

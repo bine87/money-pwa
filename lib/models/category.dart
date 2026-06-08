@@ -27,11 +27,6 @@ class Category {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'type': type,
-      'sortOrder': sortOrder,
-    };
+    return {'id': id, 'name': name, 'type': type, 'sortOrder': sortOrder};
   }
 }

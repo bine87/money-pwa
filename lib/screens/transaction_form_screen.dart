@@ -189,66 +189,72 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
             ),
         ],
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _DateField(date: _date, onTap: _pickDate),
-            const SizedBox(height: 16),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'expense', label: Text('지출')),
-                ButtonSegment(value: 'income', label: Text('수입')),
+      body: Center(
+        // 데스크톱 등 넓은 창에서 입력 폼이 과하게 늘어나지 않도록 폭을 제한한다.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _DateField(date: _date, onTap: _pickDate),
+                const SizedBox(height: 16),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'expense', label: Text('지출')),
+                    ButtonSegment(value: 'income', label: Text('수입')),
+                  ],
+                  selected: {_type},
+                  onSelectionChanged: (s) => _changeType(s.first),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _amountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '금액',
+                    suffixText: '원',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    final text = (value ?? '').trim();
+                    final amount = int.tryParse(text);
+                    if (amount == null) return '금액을 숫자로 입력하세요.';
+                    if (amount <= 0) return '금액은 0보다 커야 합니다.';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<Category>(
+                  initialValue: _category,
+                  decoration: const InputDecoration(
+                    labelText: '카테고리',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final c in categories)
+                      DropdownMenuItem(value: c, child: Text(c.name)),
+                  ],
+                  onChanged: (c) => setState(() => _category = c),
+                  validator: (value) => value == null ? '카테고리를 선택하세요.' : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _memoController,
+                  decoration: const InputDecoration(
+                    labelText: '메모 (선택)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_isEdit ? '수정' : '저장'),
+                ),
               ],
-              selected: {_type},
-              onSelectionChanged: (s) => _changeType(s.first),
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _amountController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: '금액',
-                suffixText: '원',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) {
-                final text = (value ?? '').trim();
-                final amount = int.tryParse(text);
-                if (amount == null) return '금액을 숫자로 입력하세요.';
-                if (amount <= 0) return '금액은 0보다 커야 합니다.';
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<Category>(
-              initialValue: _category,
-              decoration: const InputDecoration(
-                labelText: '카테고리',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final c in categories)
-                  DropdownMenuItem(value: c, child: Text(c.name)),
-              ],
-              onChanged: (c) => setState(() => _category = c),
-              validator: (value) => value == null ? '카테고리를 선택하세요.' : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _memoController,
-              decoration: const InputDecoration(
-                labelText: '메모 (선택)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_isEdit ? '수정' : '저장'),
-            ),
-          ],
+          ),
         ),
       ),
     );

@@ -85,10 +85,7 @@ void main() {
     });
 
     test('없는 거래 update는 예외', () async {
-      expect(
-        () => repo.update(draft(id: '20260608-999')),
-        throwsStateError,
-      );
+      expect(() => repo.update(draft(id: '20260608-999')), throwsStateError);
     });
 
     test('delete는 id로 삭제한다', () async {

@@ -33,10 +33,7 @@ class MoneyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
       ),
-      home: HomeScreen(
-        categories: categories,
-        transactions: transactions,
-      ),
+      home: HomeScreen(categories: categories, transactions: transactions),
     );
   }
 }
