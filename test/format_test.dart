@@ -31,4 +31,18 @@ void main() {
       expect(formatAmount(2500, sign: '-'), '-2,500원');
     });
   });
+
+  group('parseAmount', () {
+    test('콤마를 제거하고 정수로 바꾼다', () {
+      expect(parseAmount('1,234'), 1234);
+      expect(parseAmount('1,234,567'), 1234567);
+      expect(parseAmount('500'), 500);
+    });
+
+    test('빈 문자열이나 숫자가 아니면 null', () {
+      expect(parseAmount(''), isNull);
+      expect(parseAmount('   '), isNull);
+      expect(parseAmount('abc'), isNull);
+    });
+  });
 }

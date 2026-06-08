@@ -16,3 +16,11 @@ String formatThousands(int value) {
 /// 금액을 `1,234원` 형태로 만든다. [sign]이 주어지면 앞에 붙인다(예: '+', '-').
 String formatAmount(int value, {String sign = ''}) =>
     '$sign${formatThousands(value)}원';
+
+/// 콤마가 섞인 금액 입력 문자열을 정수로 되돌린다. 숫자가 없으면 null.
+/// 예) "1,234" → 1234, "" / "abc" → null
+int? parseAmount(String text) {
+  final digits = text.replaceAll(',', '').trim();
+  if (digits.isEmpty) return null;
+  return int.tryParse(digits);
+}

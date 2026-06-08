@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../format.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
@@ -50,7 +52,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (existing != null) {
       _date = existing.date;
       _type = existing.type;
-      _amountController.text = existing.amount.toString();
+      _amountController.text = formatThousands(existing.amount);
       _memoController.text = existing.memo;
       _applyCategoryId(existing.categoryId);
     }
@@ -161,7 +163,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (categoryId == null) return;
 
     setState(() => _saving = true);
-    final amount = int.parse(_amountController.text.trim());
+    final amount = parseAmount(_amountController.text)!;
     final memo = _memoController.text.trim();
     final existing = widget.existing;
 
@@ -275,14 +277,14 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 TextFormField(
                   controller: _amountController,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [_ThousandsInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: '금액',
                     suffixText: '원',
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    final text = (value ?? '').trim();
-                    final amount = int.tryParse(text);
+                    final amount = parseAmount(value ?? '');
                     if (amount == null) return '금액을 숫자로 입력하세요.';
                     if (amount <= 0) return '금액은 0보다 커야 합니다.';
                     return null;
@@ -368,6 +370,24 @@ class _DateField extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 금액 입력 중 천단위 콤마를 자동으로 넣는 포맷터.
+/// 숫자가 아닌 문자는 버리고, 커서는 항상 끝으로 둔다.
+class _ThousandsInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return const TextEditingValue();
+    final formatted = formatThousands(int.parse(digits));
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 }
