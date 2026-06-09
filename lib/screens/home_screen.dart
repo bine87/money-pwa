@@ -248,6 +248,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             const Divider(height: 1),
             ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('새 장부 추가'),
+              onTap: () => Navigator.pop(ctx, '__add__'),
+            ),
+            ListTile(
               leading: const Icon(Icons.settings_outlined),
               title: const Text('장부 관리…'),
               onTap: () => Navigator.pop(ctx, '__manage__'),
@@ -257,11 +262,52 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (selected == null) return;
-    if (selected == '__manage__') {
+    if (selected == '__add__') {
+      await _addLedger();
+    } else if (selected == '__manage__') {
       await _openLedgers();
     } else {
       await _switchLedger(selected);
     }
+  }
+
+  /// 새 장부 이름을 입력받아 만들고, 만든 장부로 바로 전환한다.
+  Future<void> _addLedger() async {
+    final name = await _promptLedgerName();
+    if (name == null || name.trim().isEmpty) return;
+    final ledger = await widget.ledgers.add(name);
+    await widget.ledgers.setActive(ledger.id);
+    await _initLedgers();
+  }
+
+  /// 장부 이름 입력 다이얼로그. null=취소.
+  Future<String?> _promptLedgerName() {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('새 장부'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '장부 이름',
+            hintText: '예: 생활비 가계부',
+          ),
+          onSubmitted: (_) => Navigator.pop(ctx, controller.text),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('추가'),
+          ),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
   }
 
   void _changeMonth(int delta) {
