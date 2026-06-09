@@ -29,14 +29,15 @@ lib/
 ├── data/                             파일 경로 + 저장소(repository) 계층
 │   ├── app_paths.dart                AppPaths: money_data/ 경로 헬퍼. ledgerId로 장부별 데이터 경로(forLedger). root는 항상 money_data
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
+│   ├── secret.dart                   Secret: 장부 비밀번호 XOR 난독화(하드코딩 키) obfuscate/deobfuscate
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
-│   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add/rename/delete, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
+│   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add(password)/rename/delete/verify, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
 │   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil
 │   └── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목(장부 이름) 탭 → 장부 전환/관리 메뉴. 카테고리 관리/백업 진입
-    ├── ledger_screen.dart            장부 관리: 장부 추가·이름수정·삭제(마지막 한 개는 삭제 불가)
+    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 전환/추가/관리 메뉴. 잠긴 장부면 잠금 화면. 카테고리 관리/백업 진입
+    ├── ledger_screen.dart            장부 관리: 추가·이름수정·삭제(마지막 한 개 보호, 잠긴 장부는 비번 확인). promptNewLedger 공용 다이얼로그(이름+비번)
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
     └── backup_screen.dart            백업: file_picker로 저장 위치 선택(Google Drive 폴더 등)해 zip 내보내기 /
@@ -69,6 +70,14 @@ lib/
   새로 만들어 붙인다. 전환·복원·장부 관리 후엔 `_initLedgers()`로 안전하게 재구성한다
   (활성 장부가 삭제됐을 수 있음 → 없으면 첫 장부로 대체).
 - 장부 삭제는 그 데이터 폴더째 지운다(되돌릴 수 없음). 마지막 한 개 장부는 삭제 불가.
+- **장부 비밀번호(잠금)**: 장부 생성 시 비밀번호를 넣을 수 있다(비우면 잠금 없음).
+  - 저장: `Ledger.password`에 **XOR 난독화 후 base64**(`Secret`, 하드코딩 키)로 둔다.
+    평문을 그대로 들고 있지 않을 뿐 **강한 암호화가 아니다** — 진짜 보호는 백업 zip의 AES-256.
+  - 검증: `LedgerRepository.verify(ledger, plain)`. 비번 없는 장부는 항상 통과.
+  - 열기 게이트: HomeScreen이 잠긴 장부로 전환하거나 앱 시작 시 활성 장부가 잠겨 있으면
+    데이터를 읽지 않고 잠금 화면(`_buildLocked`)을 띄운다. 비번이 맞아야 `_locked=false`로 풀고 로드.
+    잠긴 동안 FAB·카테고리 관리는 비활성(백업은 전체 대상이라 허용). 보호 장부는 삭제 시에도 비번 확인.
+  - 생성 UI는 `promptNewLedger`(ledger_screen.dart의 공용 다이얼로그)로 이름+비번을 함께 받는다.
 
 ## 데이터 저장 (런타임)
 앱 문서 디렉토리 하위 `money_data/`:
@@ -78,7 +87,7 @@ money_data/
 │   └── <ledgerId>/
 │       ├── transactions/<year>.csv    연도별 거래. 첫 줄은 헤더
 │       └── categories.json            카테고리 목록(없으면 기본값으로 자동 생성)
-├── ledgers.json                       장부 목록(id·name·sortOrder)
+├── ledgers.json                       장부 목록(id·name·sortOrder·password[XOR 난독화])
 └── settings.json                      activeLedgerId 등
 ```
 - **복원 전 안전백업**은 `money_data/` 바깥, 형제 디렉토리 `money_safety_backups/`에
@@ -132,7 +141,8 @@ main.dart
 모델·저장소·유틸 단위 테스트. 실행: `flutter test`
 - `models_test.dart`, `category_repository_test.dart`, `csv_test.dart`,
   `transaction_repository_test.dart`, `format_test.dart`, `backup_service_test.dart`,
-  `ledger_repository_test.dart`(장부 생성/마이그레이션/추가/삭제/활성)
+  `ledger_repository_test.dart`(장부 생성/마이그레이션/추가/삭제/활성/비번 verify),
+  `secret_test.dart`(XOR 난독화 왕복)
 - 저장소 테스트는 `AppPaths.forRoot(임시 디렉토리)`로 격리
 
 ## 자주 쓰는 명령

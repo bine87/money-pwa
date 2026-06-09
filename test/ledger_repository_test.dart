@@ -95,4 +95,24 @@ void main() {
     await repo.delete(extra.id);
     expect(await repo.activeId(), LedgerRepository.defaultId);
   });
+
+  test('비밀번호 있는 장부는 hasPassword=true, verify로만 검증된다', () async {
+    await repo.ensureInitialized();
+    final locked = await repo.add('비밀 장부', password: '1234');
+    expect(locked.hasPassword, isTrue);
+    // 저장 파일에 평문이 그대로 들어가지 않는다.
+    expect(locked.password, isNot('1234'));
+
+    final reloaded = (await repo.load()).firstWhere((l) => l.id == locked.id);
+    expect(repo.verify(reloaded, '1234'), isTrue);
+    expect(repo.verify(reloaded, 'wrong'), isFalse);
+  });
+
+  test('비밀번호 없는 장부는 verify가 항상 true', () async {
+    await repo.ensureInitialized();
+    final open = await repo.add('공개 장부');
+    expect(open.hasPassword, isFalse);
+    expect(repo.verify(open, ''), isTrue);
+    expect(repo.verify(open, 'anything'), isTrue);
+  });
 }

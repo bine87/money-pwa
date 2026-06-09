@@ -11,29 +11,45 @@ class Ledger {
   /// 장부 목록에서의 정렬 순서(10 단위 간격 — 사이 삽입 용이).
   final int sortOrder;
 
+  /// 비밀번호의 **난독화 저장형**(`Secret.obfuscate` 결과). 빈 문자열이면 비번 없음.
+  /// 평문 비밀번호를 그대로 들고 있지 않는다 — 비교는 [LedgerRepository.verify]가 한다.
+  final String password;
+
   const Ledger({
     required this.id,
     required this.name,
     required this.sortOrder,
+    this.password = '',
   });
+
+  /// 이 장부가 비밀번호로 잠겨 있는지.
+  bool get hasPassword => password.isNotEmpty;
 
   factory Ledger.fromJson(Map<String, dynamic> json) {
     return Ledger(
       id: json['id'] as String,
       name: json['name'] as String,
       sortOrder: (json['sortOrder'] as num).toInt(),
+      // password는 후속 추가 필드 → 옛 ledgers.json엔 없을 수 있다.
+      password: json['password'] as String? ?? '',
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {'id': id, 'name': name, 'sortOrder': sortOrder};
+    return {
+      'id': id,
+      'name': name,
+      'sortOrder': sortOrder,
+      'password': password,
+    };
   }
 
-  Ledger copyWith({String? id, String? name, int? sortOrder}) {
+  Ledger copyWith({String? id, String? name, int? sortOrder, String? password}) {
     return Ledger(
       id: id ?? this.id,
       name: name ?? this.name,
       sortOrder: sortOrder ?? this.sortOrder,
+      password: password ?? this.password,
     );
   }
 }

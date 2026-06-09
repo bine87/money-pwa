@@ -66,6 +66,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _loading = true;
 
+  /// 활성 장부가 비밀번호로 잠겨 있고 아직 해제되지 않은 상태.
+  /// true면 거래 목록 대신 잠금 화면을 보여준다.
+  bool _locked = false;
+
   @override
   void initState() {
     super.initState();
@@ -74,8 +78,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _initLedgers();
   }
 
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   /// 장부 목록을 초기화/마이그레이션하고, 활성 장부의 저장소를 붙인 뒤 로드한다.
   /// 앱 시작 시, 그리고 복원/장부 관리 후처럼 장부 구성이 바뀐 뒤에 호출한다.
+  /// 활성 장부가 비밀번호로 잠겨 있으면 데이터를 읽지 않고 잠금 화면을 띄운다.
   Future<void> _initLedgers() async {
     setState(() => _loading = true);
     final ledgers = await widget.ledgers.ensureInitialized();
@@ -83,7 +95,25 @@ class _HomeScreenState extends State<HomeScreen> {
     await _attachLedger(active);
     if (!mounted) return;
     setState(() => _ledgers = ledgers);
-    await _load();
+    final activeLedger = _ledgerById(active);
+    if (activeLedger != null && activeLedger.hasPassword) {
+      // 잠긴 장부는 바로 열지 않는다. 잠금 화면을 띄우고 한 번 비번을 물어본다.
+      setState(() {
+        _locked = true;
+        _loading = false;
+      });
+      await _promptUnlock(activeLedger);
+    } else {
+      setState(() => _locked = false);
+      await _load();
+    }
+  }
+
+  Ledger? _ledgerById(String id) {
+    for (final l in _ledgers) {
+      if (l.id == id) return l;
+    }
+    return null;
   }
 
   /// [id] 장부의 저장소를 만들어 활성 장부로 붙인다(디스크는 읽지 않음).
@@ -95,12 +125,40 @@ class _HomeScreenState extends State<HomeScreen> {
     _activeLedgerId = id;
   }
 
-  /// 활성 장부를 [id]로 전환하고 데이터를 다시 읽는다.
+  /// 활성 장부를 [id]로 전환한다. 잠긴 장부면 먼저 비밀번호를 확인한다.
   Future<void> _switchLedger(String id) async {
-    if (id == _activeLedgerId) return;
+    final ledger = _ledgerById(id);
+    if (ledger == null) return;
+    // 이미 같은 장부이고 잠겨 있지 않으면 할 일이 없다.
+    if (id == _activeLedgerId && !_locked) return;
+    if (ledger.hasPassword && !await _askPassword(ledger)) return;
     await widget.ledgers.setActive(id);
     await _attachLedger(id);
+    if (!mounted) return;
+    setState(() => _locked = false);
     await _load();
+  }
+
+  /// 잠금 화면에서 활성 장부의 비밀번호를 물어 맞으면 잠금을 해제하고 로드한다.
+  Future<void> _promptUnlock(Ledger ledger) async {
+    if (await _askPassword(ledger)) {
+      if (!mounted) return;
+      setState(() => _locked = false);
+      await _load();
+    }
+  }
+
+  /// [ledger]의 비밀번호를 입력받아 검증한다.
+  /// 맞으면 true, 취소하거나 틀리면 false(틀리면 안내 토스트).
+  Future<bool> _askPassword(Ledger ledger) async {
+    final input = await _promptPassword(
+      title: '${ledger.name} 잠금 해제',
+      message: '이 장부는 비밀번호로 보호되어 있습니다.',
+    );
+    if (input == null) return false;
+    if (widget.ledgers.verify(ledger, input)) return true;
+    _toast('비밀번호가 올바르지 않습니다.');
+    return false;
   }
 
   /// 활성 장부 이름. AppBar 제목에 쓴다.
@@ -271,41 +329,73 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// 새 장부 이름을 입력받아 만들고, 만든 장부로 바로 전환한다.
+  /// 새 장부 이름·비밀번호를 입력받아 만들고, 만든 장부로 바로 전환한다.
+  /// 비밀번호를 비워 두면 잠금 없는 장부가 된다.
   Future<void> _addLedger() async {
-    final name = await _promptLedgerName();
-    if (name == null || name.trim().isEmpty) return;
-    final ledger = await widget.ledgers.add(name);
+    final result = await promptNewLedger(context);
+    if (result == null || result.name.trim().isEmpty) return;
+    final ledger = await widget.ledgers.add(
+      result.name,
+      password: result.password,
+    );
     await widget.ledgers.setActive(ledger.id);
-    await _initLedgers();
+    // 방금 만든 장부는 비번이 있어도 잠그지 않고 바로 연다.
+    await _attachLedger(ledger.id);
+    final all = await widget.ledgers.load();
+    if (!mounted) return;
+    setState(() {
+      _ledgers = all;
+      _locked = false;
+    });
+    await _load();
   }
 
-  /// 장부 이름 입력 다이얼로그. null=취소.
-  Future<String?> _promptLedgerName() {
+  /// 비밀번호 입력 다이얼로그(잠금 해제용). null=취소.
+  Future<String?> _promptPassword({
+    required String title,
+    required String message,
+  }) {
     final controller = TextEditingController();
+    var obscure = true;
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('새 장부'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '장부 이름',
-            hintText: '예: 생활비 가계부',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                obscureText: obscure,
+                autofocus: true,
+                onSubmitted: (_) => Navigator.pop(ctx, controller.text),
+                decoration: InputDecoration(
+                  labelText: '비밀번호',
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      obscure ? Icons.visibility_off : Icons.visibility,
+                    ),
+                    onPressed: () => setLocal(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+            ],
           ),
-          onSubmitted: (_) => Navigator.pop(ctx, controller.text),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: const Text('확인'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('추가'),
-          ),
-        ],
       ),
     ).whenComplete(controller.dispose);
   }
@@ -369,8 +459,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
+          // 잠긴 상태에선 그 장부의 카테고리 관리를 막는다(백업은 전체 대상이라 허용).
           IconButton(
-            onPressed: _loading ? null : _openCategories,
+            onPressed: (_loading || _locked) ? null : _openCategories,
             icon: const Icon(Icons.category_outlined),
             tooltip: '카테고리 관리',
           ),
@@ -381,7 +472,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: _loading
+      floatingActionButton: (_loading || _locked)
           ? null
           : FloatingActionButton(
               onPressed: _openAddForm,
@@ -389,27 +480,58 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : Center(
-              // 데스크톱 등 넓은 창에서 내용이 과하게 늘어나지 않도록 폭을 제한한다.
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: Column(
-                  children: [
-                    _MonthSelector(
-                      month: _month,
-                      onPrev: () => _changeMonth(-1),
-                      onNext: () => _changeMonth(1),
+          : _locked
+              ? _buildLocked()
+              : Center(
+                  // 데스크톱 등 넓은 창에서 내용이 과하게 늘어나지 않도록 폭을 제한한다.
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Column(
+                      children: [
+                        _MonthSelector(
+                          month: _month,
+                          onPrev: () => _changeMonth(-1),
+                          onNext: () => _changeMonth(1),
+                        ),
+                        _SummaryBar(
+                          transactions: _monthTransactions,
+                          balance: _balance,
+                        ),
+                        const Divider(height: 1),
+                        Expanded(child: _buildList()),
+                      ],
                     ),
-                    _SummaryBar(
-                      transactions: _monthTransactions,
-                      balance: _balance,
-                    ),
-                    const Divider(height: 1),
-                    Expanded(child: _buildList()),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+    );
+  }
+
+  /// 잠긴 장부일 때 거래 목록 대신 보여주는 잠금 화면.
+  Widget _buildLocked() {
+    final ledger = _ledgerById(_activeLedgerId);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.lock_outline, size: 56, color: Colors.grey),
+          const SizedBox(height: 16),
+          Text(
+            '"$_activeLedgerName" 장부가 잠겨 있습니다.',
+            style: const TextStyle(fontSize: 16),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '비밀번호를 입력하면 열 수 있습니다.',
+            style: TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: ledger == null ? null : () => _promptUnlock(ledger),
+            icon: const Icon(Icons.lock_open_outlined),
+            label: const Text('비밀번호 입력'),
+          ),
+        ],
+      ),
     );
   }
 

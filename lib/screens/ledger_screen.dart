@@ -44,9 +44,9 @@ class _LedgerScreenState extends State<LedgerScreen> {
   }
 
   Future<void> _addLedger() async {
-    final name = await _promptName(title: '새 장부', initial: '');
-    if (name == null || name.trim().isEmpty) return;
-    await widget.ledgers.add(name);
+    final result = await promptNewLedger(context);
+    if (result == null || result.name.trim().isEmpty) return;
+    await widget.ledgers.add(result.name, password: result.password);
     await _load();
   }
 
@@ -62,6 +62,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
       _toast('마지막 장부는 삭제할 수 없습니다.');
       return;
     }
+    // 잠긴 장부는 비밀번호를 알아야 삭제할 수 있다.
+    if (ledger.hasPassword) {
+      final input = await _promptPassword('${ledger.name} 삭제 — 비밀번호 확인');
+      if (input == null) return;
+      if (!widget.ledgers.verify(ledger, input)) {
+        _toast('비밀번호가 올바르지 않습니다.');
+        return;
+      }
+    }
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -92,7 +102,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
     await _load();
   }
 
-  /// 장부 이름 입력 다이얼로그. null=취소.
+  /// 이름만 바꾸는 입력 다이얼로그(이름 수정용). null=취소.
   Future<String?> _promptName({required String title, required String initial}) {
     final controller = TextEditingController(text: initial);
     return showDialog<String>(
@@ -119,6 +129,43 @@ class _LedgerScreenState extends State<LedgerScreen> {
     ).whenComplete(controller.dispose);
   }
 
+  /// 비밀번호 입력 다이얼로그(삭제 확인용). null=취소.
+  Future<String?> _promptPassword(String title) {
+    final controller = TextEditingController();
+    var obscure = true;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            obscureText: obscure,
+            autofocus: true,
+            onSubmitted: (_) => Navigator.pop(ctx, controller.text),
+            decoration: InputDecoration(
+              labelText: '비밀번호',
+              suffixIcon: IconButton(
+                icon: Icon(obscure ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setLocal(() => obscure = !obscure),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -141,8 +188,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
                   children: [
                     for (final ledger in _all)
                       ListTile(
-                        leading: const Icon(Icons.book_outlined),
+                        leading: Icon(
+                          ledger.hasPassword
+                              ? Icons.lock_outline
+                              : Icons.book_outlined,
+                        ),
                         title: Text(ledger.name),
+                        subtitle:
+                            ledger.hasPassword ? const Text('비밀번호 잠김') : null,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -167,4 +220,66 @@ class _LedgerScreenState extends State<LedgerScreen> {
             ),
     );
   }
+}
+
+/// 새 장부의 이름·비밀번호를 입력받는 공용 다이얼로그.
+///
+/// HomeScreen의 빠른 추가와 장부 관리 화면이 함께 쓴다.
+/// 비밀번호를 비워 두면 잠금 없는 장부가 된다. `null`이면 취소.
+Future<({String name, String password})?> promptNewLedger(
+  BuildContext context,
+) {
+  final nameController = TextEditingController();
+  final pwController = TextEditingController();
+  var obscure = true;
+  return showDialog<({String name, String password})>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: const Text('새 장부'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: '장부 이름',
+                hintText: '예: 생활비 가계부',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pwController,
+              obscureText: obscure,
+              decoration: InputDecoration(
+                labelText: '비밀번호 (선택)',
+                helperText: '비워 두면 잠그지 않습니다.',
+                suffixIcon: IconButton(
+                  icon: Icon(obscure ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setLocal(() => obscure = !obscure),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              (name: nameController.text, password: pwController.text),
+            ),
+            child: const Text('추가'),
+          ),
+        ],
+      ),
+    ),
+  ).whenComplete(() {
+    nameController.dispose();
+    pwController.dispose();
+  });
 }

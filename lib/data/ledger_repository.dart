@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../models/ledger.dart';
 import 'app_paths.dart';
+import 'secret.dart';
 
 /// 여러 장부(가계부)를 관리하는 저장소.
 ///
@@ -96,7 +97,9 @@ class LedgerRepository {
   }
 
   /// 새 장부를 추가하고 그 데이터 디렉토리를 만든다. 추가된 장부를 돌려준다.
-  Future<Ledger> add(String name) async {
+  ///
+  /// [password]가 비어있지 않으면 그 장부는 비밀번호로 잠긴다(난독화해 저장).
+  Future<Ledger> add(String name, {String password = ''}) async {
     final ledgers = await load();
     final maxOrder = ledgers.fold<int>(
       0,
@@ -106,10 +109,17 @@ class LedgerRepository {
       id: _newId(ledgers.map((l) => l.id).toSet()),
       name: name.trim(),
       sortOrder: maxOrder + 10,
+      password: Secret.obfuscate(password),
     );
     await paths.forLedger(ledger.id).ensureDirectories();
     await save([...ledgers, ledger]);
     return ledger;
+  }
+
+  /// [ledger]의 비밀번호가 [plain]과 일치하는지. 비번 없는 장부는 항상 true.
+  bool verify(Ledger ledger, String plain) {
+    if (!ledger.hasPassword) return true;
+    return Secret.deobfuscate(ledger.password) == plain;
   }
 
   /// 장부 이름을 바꾼다.
