@@ -97,12 +97,14 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _ledgers = ledgers);
     final activeLedger = _ledgerById(active);
     if (activeLedger != null && activeLedger.hasPassword) {
-      // 잠긴 장부는 바로 열지 않는다. 잠금 화면을 띄우고 한 번 비번을 물어본다.
+      // 잠긴 장부는 데이터를 읽지 않고 잠금 화면만 보여준다.
+      // 다이얼로그는 사용자가 "비밀번호 입력"을 누를 때(=제스처)만 띄운다.
+      // (initState의 async 흐름에서 모달을 자동으로 띄우면 첫 빌드 단계와
+      //  엉켜 프레임워크 어서션/행이 발생할 수 있어 자동 표시는 피한다.)
       setState(() {
         _locked = true;
         _loading = false;
       });
-      await _promptUnlock(activeLedger);
     } else {
       setState(() => _locked = false);
       await _load();
