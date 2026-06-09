@@ -1,0 +1,51 @@
+name: Windows Portable Build
+
+on:
+  workflow_dispatch:        # Actions 탭에서 수동 실행
+  push:
+    tags: ['v*']            # v1.0.0 같은 태그 푸시 시 자동 빌드 + 릴리스
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.1
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows (release)
+        run: flutter build windows --release
+
+      # pubspec의 version(예: 1.0.0+1)에서 1.0.0만 뽑아 zip 이름에 사용
+      - name: Read app version
+        id: ver
+        shell: bash
+        run: echo "version=$(grep '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9.]+).*/\1/')" >> "$GITHUB_OUTPUT"
+
+      # Release 폴더(exe + DLL 일체)를 통째로 포터블 zip으로 압축
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $dest = "money-windows-portable-v${{ steps.ver.outputs.version }}"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "$dest.zip"
+          "ZIP_NAME=$dest.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: money-windows-portable
+          path: ${{ env.ZIP_NAME }}
+
+      # 태그로 트리거된 경우에만 GitHub Release에 zip 첨부
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_NAME }}
