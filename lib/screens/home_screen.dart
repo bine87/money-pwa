@@ -11,6 +11,7 @@ import '../models/ledger.dart';
 import '../models/transaction.dart';
 import 'backup_screen.dart';
 import 'category_screen.dart';
+import 'dialogs.dart';
 import 'ledger_screen.dart';
 import 'transaction_form_screen.dart';
 
@@ -153,7 +154,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// [ledger]의 비밀번호를 입력받아 검증한다.
   /// 맞으면 true, 취소하거나 틀리면 false(틀리면 안내 토스트).
   Future<bool> _askPassword(Ledger ledger) async {
-    final input = await _promptPassword(
+    final input = await showPasswordPrompt(
+      context,
       title: '${ledger.name} 잠금 해제',
       message: '이 장부는 비밀번호로 보호되어 있습니다.',
     );
@@ -334,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 새 장부 이름·비밀번호를 입력받아 만들고, 만든 장부로 바로 전환한다.
   /// 비밀번호를 비워 두면 잠금 없는 장부가 된다.
   Future<void> _addLedger() async {
-    final result = await promptNewLedger(context);
+    final result = await showNewLedgerPrompt(context);
     if (result == null || result.name.trim().isEmpty) return;
     final ledger = await widget.ledgers.add(
       result.name,
@@ -350,56 +352,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _locked = false;
     });
     await _load();
-  }
-
-  /// 비밀번호 입력 다이얼로그(잠금 해제용). null=취소.
-  Future<String?> _promptPassword({
-    required String title,
-    required String message,
-  }) {
-    final controller = TextEditingController();
-    var obscure = true;
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(message),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                obscureText: obscure,
-                autofocus: true,
-                onSubmitted: (_) => Navigator.pop(ctx, controller.text),
-                decoration: InputDecoration(
-                  labelText: '비밀번호',
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      obscure ? Icons.visibility_off : Icons.visibility,
-                    ),
-                    onPressed: () => setLocal(() => obscure = !obscure),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('확인'),
-            ),
-          ],
-        ),
-      ),
-    ).whenComplete(controller.dispose);
   }
 
   void _changeMonth(int delta) {

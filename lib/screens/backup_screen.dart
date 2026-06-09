@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../data/backup_service.dart';
+import 'dialogs.dart';
 
 /// 백업 / 불러오기 화면.
 ///
@@ -36,7 +37,8 @@ class _BackupScreenState extends State<BackupScreen> {
   ///
   /// 비밀번호를 입력하면 백업 zip을 AES-256으로 암호화한다(비우면 평문).
   Future<void> _backup() async {
-    final password = await _promptPassword(
+    final password = await showPasswordPrompt(
+      context,
       title: '백업 비밀번호 (선택)',
       message: '비밀번호를 입력하면 백업 zip을 암호화합니다.\n'
           '비워 두면 암호화하지 않습니다. (비밀번호 분실 시 복구 불가)',
@@ -126,7 +128,8 @@ class _BackupScreenState extends State<BackupScreen> {
         }
         // 비밀번호가 틀렸거나 필요함 → 재입력 기회(파일은 그대로).
         if (!mounted) return;
-        final retry = await _promptPassword(
+        final retry = await showPasswordPrompt(
+          context,
           title: '비밀번호 필요',
           message: '이 백업은 암호화되어 있거나 비밀번호가 올바르지 않습니다.\n'
               '백업 비밀번호를 입력해 주세요.',
@@ -149,104 +152,15 @@ class _BackupScreenState extends State<BackupScreen> {
   ///
   /// 반환값: `null`=취소, 그 외=입력한 비밀번호(빈 문자열이면 비암호화 백업).
   Future<String?> _confirmRestore(String fileName) {
-    final controller = TextEditingController();
-    var obscure = true;
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('복원하시겠어요?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '현재 데이터를 "$fileName" 내용으로 교체합니다.\n'
-                '복원 전 현재 데이터는 안전백업(safety_backup)으로 따로 저장됩니다.',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                obscureText: obscure,
-                decoration: InputDecoration(
-                  labelText: '비밀번호 (암호화한 백업만)',
-                  helperText: '암호화하지 않은 백업이면 비워 두세요.',
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      obscure ? Icons.visibility_off : Icons.visibility,
-                    ),
-                    onPressed: () => setLocal(() => obscure = !obscure),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('복원'),
-            ),
-          ],
-        ),
-      ),
-    ).whenComplete(controller.dispose);
-  }
-
-  /// 비밀번호 입력 다이얼로그.
-  ///
-  /// 반환값: `null`=취소, 그 외=입력한 비밀번호(빈 문자열 가능).
-  Future<String?> _promptPassword({
-    required String title,
-    required String message,
-    required String confirmLabel,
-  }) {
-    final controller = TextEditingController();
-    var obscure = true;
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(message),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                obscureText: obscure,
-                autofocus: true,
-                onSubmitted: (_) => Navigator.pop(ctx, controller.text),
-                decoration: InputDecoration(
-                  labelText: '비밀번호',
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      obscure ? Icons.visibility_off : Icons.visibility,
-                    ),
-                    onPressed: () => setLocal(() => obscure = !obscure),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: Text(confirmLabel),
-            ),
-          ],
-        ),
-      ),
-    ).whenComplete(controller.dispose);
+    return showPasswordPrompt(
+      context,
+      title: '복원하시겠어요?',
+      message: '현재 데이터를 "$fileName" 내용으로 교체합니다.\n'
+          '복원 전 현재 데이터는 안전백업(safety_backup)으로 따로 저장됩니다.',
+      label: '비밀번호 (암호화한 백업만)',
+      helperText: '암호화하지 않은 백업이면 비워 두세요.',
+      confirmLabel: '복원',
+    );
   }
 
   @override
