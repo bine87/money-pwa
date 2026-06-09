@@ -60,9 +60,31 @@ NDK용 C/C++ 코드 없음. Android 관련 플러그인은 모두 플랫폼 채�
 - `file_picker` — 네이티브 파일 선택 UI (플랫폼 채널)
 - `archive` — 순수 Dart (zip 압축/해제)
 
+## file_picker + AGP 9 Kotlin 빌드 이슈 (해결됨 — 건드리지 말 것)
+
+증상: release/debug 빌드 시
+`error: cannot find symbol ... com.mr.flutter.plugin.filepicker.FilePickerPlugin`.
+
+원인: 이 프로젝트는 Flutter 3.44 기본값인 AGP 9.0.1을 쓰는데,
+- `file_picker` 11.x 안드로이드 코드는 전부 Kotlin이지만, AGP≥9에서는 `kotlin-android`
+  플러그인 적용을 **건너뛴다**(built-in Kotlin이 켜져 있다고 가정). → Kotlin 미컴파일.
+- 반대로 `flutter_plugin_android_lifecycle`(file_picker의 전이 의존성)은 `kotlin-android`를
+  **무조건** 적용 → `android.builtInKotlin=true`로 켜면 이쪽이 깨진다.
+- 두 최신 플러그인이 정반대를 가정해, 전역 플래그 하나로는 둘 다 만족 불가.
+
+해결 (적용 완료, 커밋됨):
+1. `android/gradle.properties` → `android.builtInKotlin=false` 유지 (legacy KGP).
+2. `android/build.gradle.kts` → `file_picker` 모듈에만 `org.jetbrains.kotlin.android`를
+   재적용 + jvmTarget 17 정렬하는 `subprojects` 훅 추가.
+
+> 빌드 로그에 `plugins that apply KGP: file_picker` **경고**가 남지만 정상 동작한다.
+> file_picker가 상류에서 built-in Kotlin으로 마이그레이션하면 이 훅을 제거할 수 있다.
+> 그때까지 위 두 파일의 설정을 되돌리지 말 것.
+
 ## 트러블슈팅
 
-- **첫 빌드가 오래 걸림**: Gradle 의존성 최초 다운로드 때문. 정상이며 이후 빌드는 빠름. 빌드 명령 타임아웃을 넉넉히(수 분) 설정.
+- **`cannot find symbol FilePickerPlugin`**: 위 "file_picker + AGP 9" 항목 참고. gradle 설정이 되돌려졌는지 확인.
+- **첫 빌드가 오래 걸림**: Gradle 의존성 + NDK/CMake 최초 다운로드 때문. 정상이며 이후 빌드는 빠름(증분 ~40초). 빌드 명령 타임아웃을 넉넉히(수 분) 설정.
 - **Java 버전 오류**: JDK 17 필요. `flutter doctor -v` 로 사용 중인 JDK 확인.
 - **SDK 경로/라이선스 문제**: `flutter doctor` → 부족분 안내대로 처리 (`flutter doctor --android-licenses`).
 - **빌드 캐시 꼬임**: `flutter clean` 후 재빌드.
