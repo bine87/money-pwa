@@ -122,6 +122,27 @@ class LedgerRepository {
     return Secret.deobfuscate(ledger.password) == plain;
   }
 
+  /// 장부 순서를 [orderedIds] 순서대로 다시 매긴다(sortOrder를 10 단위로 재할당).
+  /// [orderedIds]에 빠진 장부가 있으면 그 뒤에 기존 순서를 유지해 붙인다(안전).
+  Future<void> reorder(List<String> orderedIds) async {
+    final ledgers = await load();
+    final byId = {for (final l in ledgers) l.id: l};
+    final reordered = <Ledger>[];
+    var order = 10;
+    for (final id in orderedIds) {
+      final ledger = byId.remove(id);
+      if (ledger == null) continue;
+      reordered.add(ledger.copyWith(sortOrder: order));
+      order += 10;
+    }
+    // orderedIds에 없던 장부(있다면)는 기존 정렬 순서대로 뒤에 붙인다.
+    for (final ledger in byId.values) {
+      reordered.add(ledger.copyWith(sortOrder: order));
+      order += 10;
+    }
+    await save(reordered);
+  }
+
   /// 장부 이름을 바꾼다.
   Future<void> rename(String id, String name) async {
     final ledgers = await load();

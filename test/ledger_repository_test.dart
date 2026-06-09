@@ -96,6 +96,32 @@ void main() {
     expect(await repo.activeId(), LedgerRepository.defaultId);
   });
 
+  test('reorder는 주어진 순서대로 sortOrder를 10 단위로 다시 매긴다', () async {
+    await repo.ensureInitialized();
+    final b = await repo.add('B');
+    final c = await repo.add('C');
+    const a = LedgerRepository.defaultId;
+
+    // 기본(default) → B → C 순서를 C → A → B로 바꾼다.
+    await repo.reorder([c.id, a, b.id]);
+
+    final ledgers = await repo.load(); // load는 sortOrder 오름차순으로 돌려준다.
+    expect(ledgers.map((l) => l.id).toList(), [c.id, a, b.id]);
+    expect(ledgers.map((l) => l.sortOrder).toList(), [10, 20, 30]);
+  });
+
+  test('reorder는 orderedIds에 빠진 장부를 뒤에 그대로 붙인다', () async {
+    await repo.ensureInitialized();
+    final b = await repo.add('B');
+    const a = LedgerRepository.defaultId;
+
+    // B만 넘기면 나머지(A)는 뒤에 붙는다.
+    await repo.reorder([b.id]);
+
+    final ledgers = await repo.load();
+    expect(ledgers.map((l) => l.id).toList(), [b.id, a]);
+  });
+
   test('비밀번호 있는 장부는 hasPassword=true, verify로만 검증된다', () async {
     await repo.ensureInitialized();
     final locked = await repo.add('비밀 장부', password: '1234');

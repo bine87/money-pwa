@@ -76,7 +76,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
-    _initLedgers();
+    // 앱이 새로 시작될 때(=initState)는 마지막 장부가 아니라 맨 위 장부로 연다.
+    // (백그라운드→포그라운드 복귀는 initState를 다시 타지 않으므로 영향받지 않는다.)
+    _initLedgers(resetToFirst: true);
   }
 
   void _toast(String message) {
@@ -89,10 +91,19 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 장부 목록을 초기화/마이그레이션하고, 활성 장부의 저장소를 붙인 뒤 로드한다.
   /// 앱 시작 시, 그리고 복원/장부 관리 후처럼 장부 구성이 바뀐 뒤에 호출한다.
   /// 활성 장부가 비밀번호로 잠겨 있으면 데이터를 읽지 않고 잠금 화면을 띄운다.
-  Future<void> _initLedgers() async {
+  ///
+  /// [resetToFirst]가 true면 마지막 활성 장부를 무시하고 맨 위(정렬 첫째) 장부를
+  /// 연다. 앱이 완전히 새로 시작될 때만 쓴다.
+  Future<void> _initLedgers({bool resetToFirst = false}) async {
     setState(() => _loading = true);
     final ledgers = await widget.ledgers.ensureInitialized();
-    final active = await widget.ledgers.activeId();
+    final String active;
+    if (resetToFirst && ledgers.isNotEmpty) {
+      active = ledgers.first.id;
+      await widget.ledgers.setActive(active);
+    } else {
+      active = await widget.ledgers.activeId();
+    }
     await _attachLedger(active);
     if (!mounted) return;
     setState(() => _ledgers = ledgers);
@@ -280,78 +291,86 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// 장부 전환/관리 메뉴(바텀시트)를 연다.
+  /// 항목을 길게 잡아(드래그 핸들) 순서를 바꿀 수 있다. 새 장부 추가는
+  /// "장부 관리…" 안에서 한다.
   Future<void> _openLedgerMenu() async {
     final selected = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('장부 선택',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ),
-            for (final l in _ledgers)
-              ListTile(
-                leading: Icon(
-                  l.id == _activeLedgerId
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: l.id == _activeLedgerId
-                      ? Theme.of(ctx).colorScheme.primary
-                      : null,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('장부 선택',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
-                title: Text(l.name),
-                onTap: () => Navigator.pop(ctx, l.id),
               ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('새 장부 추가'),
-              onTap: () => Navigator.pop(ctx, '__add__'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('장부 관리…'),
-              onTap: () => Navigator.pop(ctx, '__manage__'),
-            ),
-          ],
+              Flexible(
+                child: ReorderableListView.builder(
+                  shrinkWrap: true,
+                  buildDefaultDragHandles: false,
+                  itemCount: _ledgers.length,
+                  onReorderItem: (oldIndex, newIndex) =>
+                      _reorderLedgers(oldIndex, newIndex, setSheetState),
+                  itemBuilder: (context, index) {
+                    final l = _ledgers[index];
+                    return ListTile(
+                      key: ValueKey(l.id),
+                      leading: Icon(
+                        l.id == _activeLedgerId
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: l.id == _activeLedgerId
+                            ? Theme.of(ctx).colorScheme.primary
+                            : null,
+                      ),
+                      title: Text(l.name),
+                      trailing: ReorderableDragStartListener(
+                        index: index,
+                        child: const Icon(Icons.drag_handle),
+                      ),
+                      onTap: () => Navigator.pop(ctx, l.id),
+                    );
+                  },
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('장부 관리…'),
+                onTap: () => Navigator.pop(ctx, '__manage__'),
+              ),
+            ],
+          ),
         ),
       ),
     );
     if (selected == null) return;
-    if (selected == '__add__') {
-      await _addLedger();
-    } else if (selected == '__manage__') {
+    if (selected == '__manage__') {
       await _openLedgers();
     } else {
       await _switchLedger(selected);
     }
   }
 
-  /// 새 장부 이름·비밀번호를 입력받아 만들고, 만든 장부로 바로 전환한다.
-  /// 비밀번호를 비워 두면 잠금 없는 장부가 된다.
-  Future<void> _addLedger() async {
-    final result = await showNewLedgerPrompt(context);
-    if (result == null || result.name.trim().isEmpty) return;
-    final ledger = await widget.ledgers.add(
-      result.name,
-      password: result.password,
-    );
-    await widget.ledgers.setActive(ledger.id);
-    // 방금 만든 장부는 비번이 있어도 잠그지 않고 바로 연다.
-    await _attachLedger(ledger.id);
-    final all = await widget.ledgers.load();
-    if (!mounted) return;
-    setState(() {
-      _ledgers = all;
-      _locked = false;
+  /// 장부 선택 시트에서 항목을 드래그해 순서를 바꿨을 때.
+  /// 화면(시트·홈)에 즉시 반영하고 ledgers.json에 새 순서를 저장한다.
+  /// (onReorderItem은 [newIndex]를 이미 제거 후 기준으로 보정해 넘긴다.)
+  void _reorderLedgers(
+    int oldIndex,
+    int newIndex,
+    void Function(VoidCallback) setSheetState,
+  ) {
+    setSheetState(() {
+      final ledger = _ledgers.removeAt(oldIndex);
+      _ledgers.insert(newIndex, ledger);
     });
-    await _load();
+    setState(() {}); // 홈 화면도 같은 _ledgers를 참조하므로 함께 갱신.
+    widget.ledgers.reorder(_ledgers.map((l) => l.id).toList());
   }
 
   void _changeMonth(int delta) {

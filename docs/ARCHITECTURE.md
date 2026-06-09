@@ -31,12 +31,12 @@ lib/
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
 │   ├── secret.dart                   Secret: 장부 비밀번호 XOR 난독화(하드코딩 키) obfuscate/deobfuscate
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
-│   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add(password)/rename/delete/verify, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
+│   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add(password)/rename/delete/reorder/verify, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
 │   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil
 │   └── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 전환/추가/관리 메뉴. 잠긴 장부면 잠금 화면. 카테고리 관리/백업 진입
+    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 잠긴 장부면 잠금 화면. 카테고리 관리/백업 진입
     ├── ledger_screen.dart            장부 관리: 추가·이름수정·삭제(마지막 한 개 보호, 잠긴 장부는 비번 확인). promptNewLedger 공용 다이얼로그(이름+비번)
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
@@ -69,6 +69,12 @@ lib/
 - **활성 장부 전환**: HomeScreen이 활성 장부 id로 `CategoryRepository`/`TransactionRepository`를
   새로 만들어 붙인다. 전환·복원·장부 관리 후엔 `_initLedgers()`로 안전하게 재구성한다
   (활성 장부가 삭제됐을 수 있음 → 없으면 첫 장부로 대체).
+- **시작 장부**: 앱이 완전히 새로 켜질 때(initState)는 마지막 활성 장부가 아니라 **맨 위(정렬 첫째)
+  장부**로 연다(`_initLedgers(resetToFirst: true)`). 백그라운드→포그라운드 복귀는 initState를
+  다시 타지 않으므로 영향이 없다. 세션 중 장부 전환은 그대로 `setActive`로 기록된다.
+- **장부 순서 변경**: 장부 선택 시트(`_openLedgerMenu`)에서 항목을 드래그(드래그 핸들)해 순서를
+  바꾼다. `LedgerRepository.reorder(orderedIds)`가 sortOrder를 10 단위로 재할당해 저장한다.
+  새 장부 추가는 시트가 아니라 "장부 관리…"(LedgerScreen)에서만 한다.
 - 장부 삭제는 그 데이터 폴더째 지운다(되돌릴 수 없음). 마지막 한 개 장부는 삭제 불가.
 - **장부 비밀번호(잠금)**: 장부 생성 시 비밀번호를 넣을 수 있다(비우면 잠금 없음).
   - 저장: `Ledger.password`에 **XOR 난독화 후 base64**(`Secret`, 하드코딩 키)로 둔다.
