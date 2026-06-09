@@ -8,7 +8,7 @@ import '../models/transaction.dart';
 
 /// 거래 추가/수정 화면.
 ///
-/// 날짜 / 구분(수입·지출) / 금액 / 카테고리 / 메모를 입력받아 저장한다.
+/// 날짜 / 구분(수입·지출) / 항목 / 금액 / 카테고리 / 메모를 입력받아 저장한다.
 /// 카테고리는 대분류 → 소분류 2단 드롭다운으로 고른다.
 /// 선택한 대분류에 소분류가 없으면 대분류 자체가 거래의 카테고리가 된다.
 /// [existing]이 주어지면 수정 모드로 동작한다(필드 미리 채움 + 삭제 버튼).
@@ -34,6 +34,7 @@ class TransactionFormScreen extends StatefulWidget {
 
 class _TransactionFormScreenState extends State<TransactionFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _itemController = TextEditingController();
   final _amountController = TextEditingController();
   final _memoController = TextEditingController();
 
@@ -53,6 +54,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (existing != null) {
       _date = existing.date;
       _type = existing.type;
+      _itemController.text = existing.item;
       _amountController.text = formatThousands(existing.amount);
       _memoController.text = existing.memo;
       _applyCategoryId(existing.categoryId);
@@ -62,6 +64,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   @override
   void dispose() {
+    _itemController.dispose();
     _amountController.dispose();
     _memoController.dispose();
     super.dispose();
@@ -153,6 +156,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (categoryId == null) return;
 
     setState(() => _saving = true);
+    final item = _itemController.text.trim();
     final amount = parseAmount(_amountController.text)!;
     final memo = _memoController.text.trim();
     final existing = widget.existing;
@@ -167,6 +171,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           amount: amount,
           categoryId: categoryId,
           memo: memo,
+          item: item,
         ),
       );
     } else if (existing.date.year == _date.year) {
@@ -178,6 +183,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           amount: amount,
           categoryId: categoryId,
           memo: memo,
+          item: item,
         ),
       );
     } else {
@@ -191,6 +197,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           amount: amount,
           categoryId: categoryId,
           memo: memo,
+          item: item,
         ),
       );
     }
@@ -261,6 +268,19 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   ],
                   selected: {_type},
                   onSelectionChanged: (s) => _changeType(s.first),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _itemController,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: '항목',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if ((value ?? '').trim().isEmpty) return '항목을 입력하세요.';
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 16),
                 TextFormField(

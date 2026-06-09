@@ -55,6 +55,7 @@ void main() {
         amount: 12000,
         categoryId: 'food',
         memo: '점심',
+        item: '김밥',
       );
       final cells = t.toCells();
       expect(cells, [
@@ -64,6 +65,7 @@ void main() {
         '12000',
         'food',
         '점심',
+        '김밥',
       ]);
 
       final restored = Transaction.fromCells(cells);
@@ -73,6 +75,20 @@ void main() {
       expect(restored.amount, t.amount);
       expect(restored.categoryId, t.categoryId);
       expect(restored.memo, t.memo);
+      expect(restored.item, t.item);
+    });
+
+    test('item 컬럼이 없는 옛 6컬럼 행도 읽는다(하위호환)', () {
+      final restored = Transaction.fromCells([
+        '20260608-001',
+        '2026-06-08',
+        'expense',
+        '12000',
+        'food',
+        '점심',
+      ]);
+      expect(restored.memo, '점심');
+      expect(restored.item, '');
     });
 
     test('날짜 포맷은 0을 채워 yyyy-MM-dd로 만든다', () {

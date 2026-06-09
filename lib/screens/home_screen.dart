@@ -203,17 +203,60 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Text('이 달의 거래가 없습니다.', style: TextStyle(color: Colors.grey)),
       );
     }
-    return ListView.separated(
-      itemCount: transactions.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
+    // 날짜별로 묶는다. _monthTransactions가 이미 최신 날짜순이라 순서대로 그룹이 쌓인다.
+    final groups = <_DayGroup>[];
+    for (final t in transactions) {
+      if (groups.isEmpty || groups.last.date != t.date) {
+        groups.add(_DayGroup(t.date, [t]));
+      } else {
+        groups.last.items.add(t);
+      }
+    }
+    return ListView.builder(
+      itemCount: groups.length,
       itemBuilder: (context, index) {
-        final t = transactions[index];
-        return _TransactionTile(
-          transaction: t,
-          categoryName: _categoryLabel(t.categoryId),
-          onTap: () => _openEditForm(t),
+        final group = groups[index];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _DateHeader(date: group.date),
+            for (final t in group.items)
+              _TransactionTile(
+                transaction: t,
+                categoryName: _categoryLabel(t.categoryId),
+                onTap: () => _openEditForm(t),
+              ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// 같은 날짜의 거래 묶음. (목록을 날짜별로 그룹핑할 때 사용)
+class _DayGroup {
+  _DayGroup(this.date, this.items);
+
+  final DateTime date;
+  final List<Transaction> items;
+}
+
+/// 날짜 그룹의 머리글. `M월 d일` 형식으로 한 번만 보여준다.
+class _DateHeader extends StatelessWidget {
+  const _DateHeader({required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Text(
+        '${date.month}월 ${date.day}일',
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+      ),
     );
   }
 }
@@ -315,7 +358,7 @@ class _SummaryItem extends StatelessWidget {
   }
 }
 
-/// 거래 한 줄: 카테고리(한글) + 메모 + 날짜 + 금액.
+/// 거래 한 줄: 항목 + 카테고리(한글) + 금액. (날짜는 그룹 머리글이 보여준다)
 class _TransactionTile extends StatelessWidget {
   const _TransactionTile({
     required this.transaction,
@@ -331,13 +374,12 @@ class _TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = transaction.isIncome ? Colors.teal : Colors.red;
     final sign = transaction.isIncome ? '+' : '-';
-    final memo = transaction.memo.trim();
+    final item = transaction.item.trim();
+    // 항목과 카테고리를 모두 표시한다. 항목이 비어 있는 옛 거래는 카테고리를 제목으로 둔다.
     return ListTile(
       onTap: onTap,
-      title: Text(categoryName),
-      subtitle: memo.isEmpty
-          ? Text(Transaction.formatDate(transaction.date))
-          : Text('${Transaction.formatDate(transaction.date)} · $memo'),
+      title: Text(item.isEmpty ? categoryName : item),
+      subtitle: item.isEmpty ? null : Text(categoryName),
       trailing: Text(
         formatAmount(transaction.amount, sign: sign),
         style: TextStyle(color: color, fontWeight: FontWeight.bold),

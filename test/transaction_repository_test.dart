@@ -28,6 +28,7 @@ void main() {
     int amount = 12000,
     String categoryId = 'food',
     String memo = '점심',
+    String item = '김밥',
   }) {
     return Transaction(
       id: id,
@@ -36,6 +37,7 @@ void main() {
       amount: amount,
       categoryId: categoryId,
       memo: memo,
+      item: item,
     );
   }
 

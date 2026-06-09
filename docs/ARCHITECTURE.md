@@ -30,15 +30,16 @@ lib/
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
 │   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory
-│   └── backup_service.dart           BackupService: money_data 전체 zip 묶기/복원, 복원 전 safety_backup
+│   └── backup_service.dart           BackupService: money_data 전체 zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록 + FAB + 카테고리 관리/백업 진입
+    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록(날짜별 그룹, 행마다 항목·카테고리) + FAB + 카테고리 관리/백업 진입
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
-    └── backup_screen.dart            백업(zip 내보내기) / 불러오기(zip 복원). 복원 시 pop(true) → 홈 재로드
+    └── backup_screen.dart            백업: file_picker로 저장 위치 선택(Google Drive 폴더 등)해 zip 내보내기 /
+                                       불러오기: zip 골라 복원. 복원 시 pop(true) → 홈 재로드
 ```
 > `widgets/` 디렉토리는 계획상 존재하나 아직 없음. 재사용 위젯은 현재 각 화면 파일 내 private 위젯
-> (`_MonthSelector`, `_SummaryBar`, `_TransactionTile`, `_DateField`, `_CategoryField`, `_CategoryPicker`)으로 둔다.
+> (`_MonthSelector`, `_SummaryBar`, `_DateHeader`, `_TransactionTile`, `_DateField`, `_CategoryField`, `_CategoryPicker`)으로 둔다.
 
 ## 카테고리 (2단계 트리)
 - **대분류**(top-level): `parentId`가 빈 문자열. 예: 교통.
@@ -59,7 +60,16 @@ money_data/
 ├── categories.json            카테고리 목록(없으면 기본값으로 자동 생성)
 └── settings.json              (현재 미사용, 후속용)
 ```
-- **CSV 컬럼**: `id,date,type,amount,categoryId,memo`
+- **복원 전 안전백업**은 `money_data/` 바깥, 형제 디렉토리 `money_safety_backups/`에
+  `safety_backup_yyyyMMdd_HHmmss.zip`로 쌓인다(data 폴더를 비워도 지워지지 않도록 root 밖에 둠).
+  안전백업은 비밀번호와 무관하게 항상 평문 zip이다.
+  최대 `BackupService.maxSafetyBackups`(현재 10)개까지만 보관하고, 초과분은 오래된 것부터 자동 삭제한다.
+- **백업 암호화(선택)**: 백업 화면에서 비밀번호를 입력하면 내보낼 zip만 AES-256으로
+  암호화한다(비우면 평문). 복원 시 `restoreFromBytes`는 data를 비우기 **전에** 모든 항목을
+  메모리로 복호화 검증하므로, 비밀번호가 틀리면 현재 데이터를 건드리지 않고
+  `FormatException`을 던진다(화면은 비밀번호 재입력으로 분기).
+- **CSV 컬럼**: `id,date,type,amount,categoryId,memo,item`
+  (`item`은 후속 컬럼 — 옛 6컬럼 파일은 `item`을 빈 값으로 읽어 하위호환)
 - **거래 id**: `yyyyMMdd-NNN` (같은 날짜 안에서 001부터 순번). 저장소가 생성
 - **date**: `yyyy-MM-dd` (날짜 단위, 시각 미사용)
 - **type**: `income` 또는 `expense`
@@ -69,10 +79,12 @@ money_data/
 ```
 main.dart
   └─ AppPaths.create()            앱 문서 디렉토리 탐색 + money_data 디렉토리 생성
-  └─ CategoryRepository(paths)    ┐ 저장소를 생성해
-  └─ TransactionRepository(paths) ┘ HomeScreen에 주입(DI)
+  └─ CategoryRepository(paths)    ┐ 저장소/서비스를 생성해
+  └─ TransactionRepository(paths) │ HomeScreen에 주입(DI)
+  └─ BackupService(paths)         ┘
         └─ HomeScreen             저장소를 읽어 화면 구성, FAB/탭으로
               └─ TransactionFormScreen 폼에서 add/update/delete 후 pop(true)
+              └─ BackupScreen          백업/복원. 복원 성공 시 pop(true)
         └─ pop(true) 받으면 HomeScreen 이 _load()로 목록 재조회
 ```
 - **모델 ↔ 파일 변환은 모델이 책임**: `Transaction.fromCells/toCells`, `Category.fromJson/toJson`
@@ -88,7 +100,7 @@ main.dart
 ## 테스트 (`test/`)
 모델·저장소·유틸 단위 테스트. 실행: `flutter test`
 - `models_test.dart`, `category_repository_test.dart`, `csv_test.dart`,
-  `transaction_repository_test.dart`, `format_test.dart`
+  `transaction_repository_test.dart`, `format_test.dart`, `backup_service_test.dart`
 - 저장소 테스트는 `AppPaths.forRoot(임시 디렉토리)`로 격리
 
 ## 자주 쓰는 명령

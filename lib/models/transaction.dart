@@ -1,6 +1,6 @@
 /// 거래 내역 한 건. 연도별 CSV 파일의 한 행과 1:1로 대응한다.
 ///
-/// CSV 컬럼 순서: id,date,type,amount,categoryId,memo
+/// CSV 컬럼 순서: id,date,type,amount,categoryId,memo,item
 class Transaction {
   /// 거래 고유 ID. 형식: `yyyyMMdd-NNN` (예: `20260608-001`)
   final String id;
@@ -20,6 +20,10 @@ class Transaction {
   /// 메모(자유 텍스트, 비어 있을 수 있음).
   final String memo;
 
+  /// 항목명(거래 이름. 예: "스타벅스 커피"). 입력 시 필수지만,
+  /// 하위호환을 위해 옛 데이터는 빈 값일 수 있다.
+  final String item;
+
   const Transaction({
     required this.id,
     required this.date,
@@ -27,6 +31,7 @@ class Transaction {
     required this.amount,
     required this.categoryId,
     required this.memo,
+    this.item = '',
   });
 
   bool get isIncome => type == 'income';
@@ -40,14 +45,17 @@ class Transaction {
     'amount',
     'categoryId',
     'memo',
+    'item',
   ];
 
   /// CSV 한 행(셀 리스트)으로부터 거래를 만든다.
   /// 셀은 CSV 디코더가 이미 따옴표를 해제한 상태라고 가정한다.
+  /// `item`은 후속 컬럼이라 옛 CSV(6컬럼)엔 없을 수 있다 → 없으면 빈 값으로 둔다.
   factory Transaction.fromCells(List<String> cells) {
-    if (cells.length != csvHeader.length) {
+    if (cells.length != csvHeader.length &&
+        cells.length != csvHeader.length - 1) {
       throw FormatException(
-        'CSV 행의 컬럼 수가 ${csvHeader.length}이어야 하는데 ${cells.length}개입니다: $cells',
+        'CSV 행의 컬럼 수가 ${csvHeader.length - 1}~${csvHeader.length}이어야 하는데 ${cells.length}개입니다: $cells',
       );
     }
     return Transaction(
@@ -57,12 +65,21 @@ class Transaction {
       amount: int.parse(cells[3]),
       categoryId: cells[4],
       memo: cells[5],
+      item: cells.length > 6 ? cells[6] : '',
     );
   }
 
   /// CSV 한 행(셀 리스트)으로 변환한다. 따옴표 처리는 CSV 인코더가 담당한다.
   List<String> toCells() {
-    return [id, formatDate(date), type, amount.toString(), categoryId, memo];
+    return [
+      id,
+      formatDate(date),
+      type,
+      amount.toString(),
+      categoryId,
+      memo,
+      item,
+    ];
   }
 
   Transaction copyWith({
@@ -72,6 +89,7 @@ class Transaction {
     int? amount,
     String? categoryId,
     String? memo,
+    String? item,
   }) {
     return Transaction(
       id: id ?? this.id,
@@ -80,6 +98,7 @@ class Transaction {
       amount: amount ?? this.amount,
       categoryId: categoryId ?? this.categoryId,
       memo: memo ?? this.memo,
+      item: item ?? this.item,
     );
   }
 

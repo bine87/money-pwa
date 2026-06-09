@@ -88,6 +88,109 @@ void main() {
     expect(await paths.transactionsFile(2026).exists(), isTrue);
   });
 
+  group('비밀번호 암호화', () {
+    test('비밀번호를 주면 평문 백업과 다른(암호화된) zip이 된다', () async {
+      await seedData();
+      final plain = await service.packData();
+      final encrypted = await service.packData(password: 'secret');
+
+      // 같은 내용이라도 암호화하면 항목 바이트가 달라진다(평문 검색 불가).
+      expect(encrypted, isNot(equals(plain)));
+
+      // 디렉토리 헤더는 평문이라 파일명은 그대로 보인다.
+      final names =
+          ZipDecoder().decodeBytes(encrypted).files.map((f) => f.name).toSet();
+      expect(names, contains('categories.json'));
+    });
+
+    test('빈 비밀번호는 암호화하지 않는다(평문 zip)', () async {
+      await seedData();
+      final empty = await service.packData(password: '');
+      // 비밀번호 없이도 정상 디코드되어야 한다.
+      final archive = ZipDecoder().decodeBytes(empty);
+      expect(archive.files.where((f) => f.isFile), isNotEmpty);
+    });
+
+    test('암호화 백업을 같은 비밀번호로 복원하면 원래 내용으로 돌아온다', () async {
+      await seedData();
+      final backupBytes = await service.packData(password: 'secret');
+
+      await paths.categoriesFile.writeAsString('[{"id":"changed"}]');
+
+      await service.restoreFromBytes(
+        backupBytes,
+        DateTime(2026, 6, 9, 12, 0, 0),
+        password: 'secret',
+      );
+
+      expect(await paths.categoriesFile.readAsString(), '[{"id":"food"}]');
+      expect(
+        await paths.transactionsFile(2026).readAsString(),
+        'id,date\n1,2026-06-09',
+      );
+    });
+
+    test('암호화 백업을 비밀번호 없이/틀린 비밀번호로 복원하면 '
+        'data를 건드리지 않고 throw한다', () async {
+      await seedData();
+      final backupBytes = await service.packData(password: 'secret');
+
+      // 복원 대상 data를 바꿔두고, 복원이 실패해도 그대로 남는지 확인.
+      await paths.categoriesFile.writeAsString('[{"id":"changed"}]');
+
+      // (1) 비밀번호 누락
+      await expectLater(
+        service.restoreFromBytes(backupBytes, DateTime(2026, 6, 9)),
+        throwsA(isA<FormatException>()),
+      );
+      // (2) 틀린 비밀번호
+      await expectLater(
+        service.restoreFromBytes(
+          backupBytes,
+          DateTime(2026, 6, 9),
+          password: 'wrong',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      // 두 번 다 실패했으므로 data는 바꿔둔 내용 그대로여야 한다.
+      expect(await paths.categoriesFile.readAsString(), '[{"id":"changed"}]');
+      // 파괴적 동작(_clearRoot/safety backup) 전에 막혔어야 한다.
+      expect(await service.safetyBackupDir.exists(), isFalse);
+    });
+  });
+
+  test('안전백업은 maxSafetyBackups개까지만 남기고 오래된 것부터 지운다', () async {
+    await seedData();
+    final backupBytes = await service.packData();
+
+    // 최대치보다 2번 더 복원 → 매번 안전백업이 1개씩 생긴다.
+    final total = BackupService.maxSafetyBackups + 2;
+    for (var i = 0; i < total; i++) {
+      // 분(minute)을 다르게 줘서 파일명(타임스탬프)이 겹치지 않게 한다.
+      await service.restoreFromBytes(
+        backupBytes,
+        DateTime(2026, 1, 1, 0, i),
+      );
+    }
+
+    final names = <String>[];
+    await for (final e in service.safetyBackupDir.list()) {
+      names.add(e.uri.pathSegments.last);
+    }
+    names.sort();
+
+    // 정확히 최대 개수만 남는다.
+    expect(names.length, BackupService.maxSafetyBackups);
+    // 가장 오래된 2개(0분,1분)는 지워지고, 최신 것은 남아있다.
+    expect(names, isNot(contains('safety_backup_20260101_000000.zip')));
+    expect(names, isNot(contains('safety_backup_20260101_000100.zip')));
+    expect(
+      names,
+      contains('safety_backup_20260101_00${(total - 1).toString().padLeft(2, '0')}00.zip'),
+    );
+  });
+
   test('깨진 zip이면 throw하고 data를 건드리지 않는다', () async {
     await seedData();
     final before = await paths.categoriesFile.readAsString();

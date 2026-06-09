@@ -48,6 +48,26 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+# Configuration for flutter_launcher_icons.
+# 아이콘 재생성: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  macos:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+  web:
+    generate: true
+  windows:
+    generate: true
+    icon_size: 256
+  # 아이콘 배경이 연한 녹색이라 안드로이드 적응형 아이콘 배경도 맞춤
+  adaptive_icon_background: "#D6F0D2"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
