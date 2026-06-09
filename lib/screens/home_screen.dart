@@ -13,6 +13,7 @@ import 'backup_screen.dart';
 import 'category_screen.dart';
 import 'dialogs.dart';
 import 'ledger_screen.dart';
+import 'search_screen.dart';
 import 'transaction_form_screen.dart';
 
 /// 메인 화면: 활성 장부를 골라, 월별 거래 목록과 수입/지출/잔액을 보여준다.
@@ -252,6 +253,22 @@ class _HomeScreenState extends State<HomeScreen> {
     if (changed == true) await _load();
   }
 
+  /// 검색 화면을 연다(활성 장부 한정). 검색 중 거래를 수정·삭제했을 수 있으므로
+  /// 돌아오면 현재 달 목록을 다시 읽는다.
+  Future<void> _openSearch() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SearchScreen(
+          categories: _categories,
+          transactions: _txnRepo,
+          categoryLabel: _categoryLabel,
+        ),
+      ),
+    );
+    await _load();
+  }
+
   /// 카테고리 관리 화면을 열고, 돌아오면 카테고리·목록을 다시 읽는다.
   Future<void> _openCategories() async {
     await Navigator.push<void>(
@@ -432,7 +449,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          // 잠긴 상태에선 그 장부의 카테고리 관리를 막는다(백업은 전체 대상이라 허용).
+          // 잠긴 상태에선 그 장부의 데이터 접근(검색·카테고리 관리)을 막는다.
+          IconButton(
+            onPressed: (_loading || _locked) ? null : _openSearch,
+            icon: const Icon(Icons.search),
+            tooltip: '검색',
+          ),
           IconButton(
             onPressed: (_loading || _locked) ? null : _openCategories,
             icon: const Icon(Icons.category_outlined),

@@ -21,11 +21,12 @@
 ```
 lib/
 ├── main.dart                         앱 진입점. AppPaths 초기화 → 저장소 생성 → MoneyApp 실행
-├── format.dart                       금액 천단위/「원」 포맷 헬퍼
+├── format.dart                       금액 천단위/「원」 포맷 헬퍼 + ThousandsInputFormatter(금액 입력 콤마)
 ├── models/                           순수 데이터 모델 (Flutter 의존 없음)
 │   ├── transaction.dart              Transaction: CSV 한 행과 1:1, 날짜 파싱/직렬화 포함
 │   ├── category.dart                 Category: categories.json 한 항목과 1:1. parentId로 2단계 트리
-│   └── ledger.dart                   Ledger: ledgers.json 한 항목과 1:1 (id·name·sortOrder)
+│   ├── ledger.dart                   Ledger: ledgers.json 한 항목과 1:1 (id·name·sortOrder)
+│   └── search_query.dart             SearchQuery: 검색 조건(항목·메모 부분일치/금액 범위, AND·OR, 기간). matches/range
 ├── data/                             파일 경로 + 저장소(repository) 계층
 │   ├── app_paths.dart                AppPaths: money_data/ 경로 헬퍼. ledgerId로 장부별 데이터 경로(forLedger). root는 항상 money_data
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
@@ -33,10 +34,11 @@ lib/
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
 │   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add(password)/rename/delete/reorder/verify, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
-│   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil
+│   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil/loadRange(검색용 구간 조회)
 │   └── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 잠긴 장부면 잠금 화면. 카테고리 관리/백업 진입
+    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 잠긴 장부면 잠금 화면. 검색/카테고리 관리/백업 진입
+    ├── search_screen.dart            검색: 활성 장부에서 항목·금액(범위)·메모를 AND/OR로, 기간(이번달/최근1년/전체) 안에서 찾아 목록 표시(탭→수정)
     ├── ledger_screen.dart            장부 관리: 추가·이름수정·삭제(마지막 한 개 보호, 잠긴 장부는 비번 확인). promptNewLedger 공용 다이얼로그(이름+비번)
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
@@ -148,7 +150,8 @@ main.dart
 - `models_test.dart`, `category_repository_test.dart`, `csv_test.dart`,
   `transaction_repository_test.dart`, `format_test.dart`, `backup_service_test.dart`,
   `ledger_repository_test.dart`(장부 생성/마이그레이션/추가/삭제/활성/비번 verify),
-  `secret_test.dart`(XOR 난독화 왕복)
+  `secret_test.dart`(XOR 난독화 왕복),
+  `search_query_test.dart`(필드 매칭/AND·OR/기간 구간), `transaction_repository_test.dart`의 loadRange 케이스
 - 저장소 테스트는 `AppPaths.forRoot(임시 디렉토리)`로 격리
 
 ## 자주 쓰는 명령

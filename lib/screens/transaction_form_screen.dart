@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../data/transaction_repository.dart';
@@ -286,7 +285,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 TextFormField(
                   controller: _amountController,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [_ThousandsInputFormatter()],
+                  inputFormatters: [ThousandsInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: '금액',
                     suffixText: '원',
@@ -467,23 +466,5 @@ class _CategoryPickerState extends State<_CategoryPicker> {
         ),
       ),
     ];
-  }
-}
-
-/// 금액 입력 중 천단위 콤마를 자동으로 넣는 포맷터.
-/// 숫자가 아닌 문자는 버리고, 커서는 항상 끝으로 둔다.
-class _ThousandsInputFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return const TextEditingValue();
-    final formatted = formatThousands(int.parse(digits));
-    return TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
-    );
   }
 }

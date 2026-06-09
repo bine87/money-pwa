@@ -149,6 +149,32 @@ void main() {
       expect(await repo.balanceUntil(DateTime(2026, 3, 31)), 50000);
     });
 
+    test('loadRange는 구간 안 거래만 연도를 가로질러 모은다', () async {
+      await repo.add(draft(date: DateTime(2024, 12, 31)));
+      await repo.add(draft(date: DateTime(2025, 1, 1)));
+      await repo.add(draft(date: DateTime(2025, 6, 15)));
+      await repo.add(draft(date: DateTime(2025, 12, 31)));
+      await repo.add(draft(date: DateTime(2026, 1, 2)));
+
+      final inRange =
+          await repo.loadRange(DateTime(2025, 1, 1), DateTime(2025, 12, 31));
+      final dates = inRange.map((t) => t.date).toList()..sort();
+      expect(dates, [
+        DateTime(2025, 1, 1),
+        DateTime(2025, 6, 15),
+        DateTime(2025, 12, 31),
+      ]);
+    });
+
+    test('loadRange는 양끝 날짜를 포함한다', () async {
+      await repo.add(draft(date: DateTime(2026, 3, 1)));
+      await repo.add(draft(date: DateTime(2026, 3, 31)));
+      await repo.add(draft(date: DateTime(2026, 4, 1)));
+      final inRange =
+          await repo.loadRange(DateTime(2026, 3, 1), DateTime(2026, 3, 31));
+      expect(inRange.length, 2);
+    });
+
     test('과거 연도에 지출을 더하면 이후 잔액에도 반영된다', () async {
       await repo.add(
         draft(date: DateTime(2025, 1, 1), type: 'income', amount: 100000),

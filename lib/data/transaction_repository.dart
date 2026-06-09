@@ -65,6 +65,20 @@ class TransactionRepository {
     return balance;
   }
 
+  /// [from]..[to] (양끝 포함) 구간에 드는 거래를 모든 연도 파일에서 모아 돌려준다.
+  /// 검색에 쓴다. 구간 밖 연도 파일은 아예 읽지 않는다. 정렬은 호출 측 책임.
+  Future<List<Transaction>> loadRange(DateTime from, DateTime to) async {
+    final result = <Transaction>[];
+    for (final year in await years()) {
+      if (year < from.year || year > to.year) continue;
+      for (final t in await load(year)) {
+        if (t.date.isBefore(from) || t.date.isAfter(to)) continue;
+        result.add(t);
+      }
+    }
+    return result;
+  }
+
   /// 해당 연도의 거래를 모두 읽어온다. 파일이 없으면 빈 리스트.
   Future<List<Transaction>> load(int year) async {
     final file = paths.transactionsFile(year);
