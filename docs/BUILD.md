@@ -18,8 +18,8 @@ money 앱(Flutter) Android 빌드 레퍼런스. 빠른 실행은 `/build` 슬래
 > 모든 명령은 프로젝트 루트 `/Users/rtics/Projects/money` 에서 실행.
 
 > **결과물 이름**: Flutter는 APK를 항상 `app-release.apk` 로 내보낸다(gradle 출력명을 덮어쓰므로
-> AGP 설정으로 못 바꿈). `/build` 커맨드는 빌드 후 앱 이름으로 복사해 `money-v<버전>.apk` 를 남긴다.
-> 예: `cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/money-v1.1.1.apk`
+> AGP 설정으로 못 바꿈). `/build` 커맨드는 빌드 후 `build/` 바로 아래로 앱 이름 사본 `build/money-v<버전>.apk` 를 남긴다.
+> 예: `cp build/app/outputs/flutter-apk/app-release.apk build/money-v1.1.1.apk`
 
 기기 설치(연결된 디바이스):
 ```bash
