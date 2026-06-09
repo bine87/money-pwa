@@ -10,7 +10,7 @@ import 'backup_screen.dart';
 import 'category_screen.dart';
 import 'transaction_form_screen.dart';
 
-/// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/합계를 보여준다.
+/// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/잔액을 보여준다.
 ///
 /// FAB로 거래를 추가하고, 목록 항목을 탭하면 수정/삭제 화면을 연다.
 class HomeScreen extends StatefulWidget {
@@ -42,6 +42,14 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 현재 보고 있는 연도의 모든 거래(월 필터는 표시 단계에서 적용).
   List<Transaction> _yearTransactions = [];
 
+  /// 표시 중인 연도보다 앞선 모든 연도의 잔액 합계(수입−지출).
+  /// 연도가 바뀔 때만 디스크에서 다시 읽고, 달 이동 중에는 재사용한다.
+  int _priorYearsBalance = 0;
+
+  /// 전 기간 누적 잔액 — 표시 중인 달 말일까지의 (수입−지출).
+  /// `_priorYearsBalance + 올해 그 달까지의 합`이라, 달 이동 시 디스크 접근 없이 계산한다.
+  int _balance = 0;
+
   bool _loading = true;
 
   @override
@@ -56,13 +64,39 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _loading = true);
     final categories = await widget.categories.load();
     final transactions = await widget.transactions.load(_month.year);
+    // 앞선 연도들의 누적 잔액은 작년 말일까지의 balanceUntil로 한 번만 읽는다.
+    final priorBalance = await widget.transactions.balanceUntil(
+      DateTime(_month.year - 1, 12, 31),
+    );
     if (!mounted) return;
     setState(() {
       _categories = categories;
       _categoryById = {for (final c in categories) c.id: c};
       _yearTransactions = transactions;
+      _priorYearsBalance = priorBalance;
+      _balance = priorBalance + _sumThroughMonth(transactions, _month.month);
       _loading = false;
     });
+  }
+
+  /// 표시 중인 달이 바뀌었을 때 잔액만 다시 계산한다.
+  /// 같은 연도 안에서는 디스크 접근 없이 캐시된 값으로 즉시 계산한다.
+  void _refreshBalance() {
+    setState(() {
+      _balance =
+          _priorYearsBalance + _sumThroughMonth(_yearTransactions, _month.month);
+    });
+  }
+
+  /// 올해 거래([_yearTransactions]) 중 [month]월 말일까지의 (수입−지출)을 더한다.
+  /// 같은 연도이므로 월만 비교하면 된다.
+  int _sumThroughMonth(List<Transaction> yearTransactions, int month) {
+    var sum = 0;
+    for (final t in yearTransactions) {
+      if (t.date.month > month) continue;
+      sum += t.isIncome ? t.amount : -t.amount;
+    }
+    return sum;
   }
 
   /// 거래 추가 화면을 열고, 추가됐으면 목록을 다시 읽는다.
@@ -123,7 +157,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final next = DateTime(_month.year, _month.month + delta);
     final yearChanged = next.year != _month.year;
     setState(() => _month = next);
-    if (yearChanged) _load();
+    // 연도가 바뀌면 목록을 새로 읽고(잔액도 함께), 같은 연도면 잔액만 갱신한다.
+    if (yearChanged) {
+      _load();
+    } else {
+      _refreshBalance();
+    }
   }
 
   /// 현재 달에 속하는 거래만 최신 날짜순으로 추려낸다.
@@ -186,7 +225,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       onPrev: () => _changeMonth(-1),
                       onNext: () => _changeMonth(1),
                     ),
-                    _SummaryBar(transactions: _monthTransactions),
+                    _SummaryBar(
+                      transactions: _monthTransactions,
+                      balance: _balance,
+                    ),
                     const Divider(height: 1),
                     Expanded(child: _buildList()),
                   ],
@@ -292,11 +334,15 @@ class _MonthSelector extends StatelessWidget {
   }
 }
 
-/// 수입 / 지출 / 합계 요약.
+/// 수입 / 지출(이번 달) / 잔액(전 기간 누적) 요약.
 class _SummaryBar extends StatelessWidget {
-  const _SummaryBar({required this.transactions});
+  const _SummaryBar({required this.transactions, required this.balance});
 
+  /// 이번 달 거래(수입·지출 합계 계산용).
   final List<Transaction> transactions;
+
+  /// 표시 중인 달 말일까지의 전 기간 누적 잔액.
+  final int balance;
 
   @override
   Widget build(BuildContext context) {
@@ -309,7 +355,6 @@ class _SummaryBar extends StatelessWidget {
         expense += t.amount;
       }
     }
-    final total = income - expense;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -318,9 +363,9 @@ class _SummaryBar extends StatelessWidget {
           _SummaryItem(label: '수입', amount: income, color: Colors.teal),
           _SummaryItem(label: '지출', amount: expense, color: Colors.red),
           _SummaryItem(
-            label: '합계',
-            amount: total,
-            color: total < 0 ? Colors.red : Colors.black87,
+            label: '잔액',
+            amount: balance,
+            color: balance < 0 ? Colors.red : Colors.black87,
           ),
         ],
       ),

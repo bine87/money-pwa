@@ -131,5 +131,37 @@ void main() {
       expect(moved, 2);
       expect((await repo.load(2026)).every((t) => t.categoryId == 'uncat'), true);
     });
+
+    test('balanceUntil은 연도를 가로질러 수입−지출 누적을 구한다', () async {
+      await repo.add(
+        draft(date: DateTime(2025, 5, 1), type: 'income', amount: 100000),
+      );
+      await repo.add(
+        draft(date: DateTime(2025, 6, 1), type: 'expense', amount: 30000),
+      );
+      await repo.add(
+        draft(date: DateTime(2026, 3, 1), type: 'expense', amount: 20000),
+      );
+
+      // 2025년 말까지: 100000 - 30000 = 70000
+      expect(await repo.balanceUntil(DateTime(2025, 12, 31)), 70000);
+      // 2026년 3월까지: 위에서 20000 더 지출 = 50000
+      expect(await repo.balanceUntil(DateTime(2026, 3, 31)), 50000);
+    });
+
+    test('과거 연도에 지출을 더하면 이후 잔액에도 반영된다', () async {
+      await repo.add(
+        draft(date: DateTime(2025, 1, 1), type: 'income', amount: 100000),
+      );
+      final before2026 = await repo.balanceUntil(DateTime(2026, 12, 31));
+      expect(before2026, 100000);
+
+      // 작년(2025)에 지출 1만원 추가 → 2026년 잔액도 1만원 줄어야 한다.
+      await repo.add(
+        draft(date: DateTime(2025, 6, 1), type: 'expense', amount: 10000),
+      );
+      expect(await repo.balanceUntil(DateTime(2026, 12, 31)), 90000);
+      expect(await repo.balanceUntil(DateTime(2025, 12, 31)), 90000);
+    });
   });
 }

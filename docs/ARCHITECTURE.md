@@ -29,7 +29,7 @@ lib/
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
-│   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory
+│   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil
 │   └── backup_service.dart           BackupService: money_data 전체 zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 └── screens/                          화면 위젯
     ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록(날짜별 그룹, 행마다 항목·카테고리) + FAB + 카테고리 관리/백업 진입
@@ -95,7 +95,14 @@ main.dart
 - **수정 시 연도 변경**: 같은 연도면 id 유지 `update`. 연도가 바뀌면 기존 연도에서 `delete` 후 새 연도에 새 id로 `add` (`transaction_form_screen.dart:118` 분기)
 - **목록 정렬**: 최신 날짜 우선, 동일 날짜는 id 역순 (`home_screen.dart` `_monthTransactions`)
 - **카테고리 정렬**: type → sortOrder 순. sortOrder는 10 단위 간격(사이 삽입 용이)
-- **월 이동**: 연도가 바뀔 때만 재조회(연 단위로 거래를 캐시)
+- **월 이동**: 목록·잔액 모두 연도가 바뀔 때만 디스크를 읽는다(연 단위 캐시). 같은 연도 안의 달 이동은
+  디스크 접근 없이 메모리로만 계산한다.
+- **잔액**: 요약 바의 세 번째 값. 이번 달 수입/지출과 달리, 전 연도를 통틀어 **표시 중인 달 말일까지**의
+  누적(수입−지출)이다. 과거 연도에 거래를 더하면 그 이후 모든 달의 잔액에 함께 반영된다.
+  - **계산 분리(성능)**: `잔액 = 앞선 연도 합계 + 올해 그 달까지의 합`. 앞선 연도 합계는 연도가 바뀔 때
+    `balanceUntil(작년 12/31)`로 한 번만 읽어 `_priorYearsBalance`에 캐시하고, 올해분은 이미 캐시된
+    `_yearTransactions`에서 월만 비교해 더한다(`_sumThroughMonth`). 따라서 달을 넘겨도 전 파일 재파싱이
+    없고, 데이터가 10~20년치로 쌓여도 달 이동 비용은 그 해 거래 수에만 비례한다.
 
 ## 테스트 (`test/`)
 모델·저장소·유틸 단위 테스트. 실행: `flutter test`

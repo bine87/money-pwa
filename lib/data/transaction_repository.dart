@@ -49,6 +49,22 @@ class TransactionRepository {
     return changed;
   }
 
+  /// 모든 연도 파일을 통틀어 [until](그 날짜 포함)까지의 잔액을 구한다.
+  /// 잔액 = 수입 합계 − 지출 합계. 가계부 전체가 공유하는 누적 값이며,
+  /// 특정 달을 볼 때 그 달 말일까지의 잔액을 보여주는 데 쓴다.
+  /// 따라서 과거 연도에 거래를 더하면 그 이후 모든 달의 잔액에 함께 반영된다.
+  Future<int> balanceUntil(DateTime until) async {
+    var balance = 0;
+    for (final year in await years()) {
+      if (year > until.year) continue; // 이후 연도는 잔액에 영향 없음
+      for (final t in await load(year)) {
+        if (t.date.isAfter(until)) continue;
+        balance += t.isIncome ? t.amount : -t.amount;
+      }
+    }
+    return balance;
+  }
+
   /// 해당 연도의 거래를 모두 읽어온다. 파일이 없으면 빈 리스트.
   Future<List<Transaction>> load(int year) async {
     final file = paths.transactionsFile(year);
