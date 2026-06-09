@@ -72,13 +72,13 @@
 4. 출력은 우선 스테이징(`/tmp/new_ledger/`)에 쓰고 **건수·합계·연도 분포 로그** 출력(검수용).
 
 ### Phase 2 — 새 장부로 설치 & 검증
-1. **안전장치**: 앱 종료 후 `money_data` 폴더 통째로 백업(또는 앱 백업 기능 사용).
+1. 기존 가계부 데이터는 모두 삭제.
 2. 새 장부 id(`ledger_<ts>`, `ledger_repository.dart` 규칙) 생성 →
    `ledgers/<newId>/`에 categories.json + transactions/*.csv 배치 →
    `ledgers.json`에 `{id, name:"이전 가계부", sortOrder: max+10}` append.
 3. 앱 실행 → 장부 전환에서 "이전 가계부" 선택 → 월별 내역·요약(잔액) 확인.
    홈마스터 원본의 특정 달과 **금액·건수 스팟 체크**로 검증.
-4. 기존 "기본 가계부"가 비파괴로 그대로 남아 있는지 확인.
+
 
 ## 위험요소 / 확정 필요
 - **인코딩**: mdb-export가 cp949 자동변환 못 하면 iconv 보정 필요(Phase 0에서 확인).
