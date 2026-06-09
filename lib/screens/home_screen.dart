@@ -1,28 +1,34 @@
 import 'package:flutter/material.dart';
 
 import '../format.dart';
+import '../data/app_paths.dart';
 import '../data/backup_service.dart';
 import '../data/category_repository.dart';
+import '../data/ledger_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
+import '../models/ledger.dart';
 import '../models/transaction.dart';
 import 'backup_screen.dart';
 import 'category_screen.dart';
+import 'ledger_screen.dart';
 import 'transaction_form_screen.dart';
 
-/// 메인 화면: 월을 고르고 그 달의 거래 목록과 수입/지출/잔액을 보여준다.
+/// 메인 화면: 활성 장부를 골라, 월별 거래 목록과 수입/지출/잔액을 보여준다.
 ///
 /// FAB로 거래를 추가하고, 목록 항목을 탭하면 수정/삭제 화면을 연다.
+/// AppBar 제목(장부 이름)을 누르면 다른 장부로 전환하거나 장부를 관리한다.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
-    required this.categories,
-    required this.transactions,
+    required this.paths,
+    required this.ledgers,
     required this.backup,
   });
 
-  final CategoryRepository categories;
-  final TransactionRepository transactions;
+  /// money_data 루트 경로(장부에 묶이지 않은 base). 장부별 repo를 만들 때 쓴다.
+  final AppPaths paths;
+  final LedgerRepository ledgers;
   final BackupService backup;
 
   @override
@@ -30,6 +36,14 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// 전체 장부 목록(정렬됨)과 현재 활성 장부.
+  List<Ledger> _ledgers = [];
+  String _activeLedgerId = '';
+
+  /// 활성 장부에 묶인 저장소. 장부를 전환하면 다시 만든다.
+  late CategoryRepository _categoryRepo;
+  late TransactionRepository _txnRepo;
+
   /// 현재 보고 있는 달(연·월만 의미가 있고 day는 1로 고정).
   late DateTime _month;
 
@@ -57,15 +71,52 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
-    _load();
+    _initLedgers();
+  }
+
+  /// 장부 목록을 초기화/마이그레이션하고, 활성 장부의 저장소를 붙인 뒤 로드한다.
+  /// 앱 시작 시, 그리고 복원/장부 관리 후처럼 장부 구성이 바뀐 뒤에 호출한다.
+  Future<void> _initLedgers() async {
+    setState(() => _loading = true);
+    final ledgers = await widget.ledgers.ensureInitialized();
+    final active = await widget.ledgers.activeId();
+    await _attachLedger(active);
+    if (!mounted) return;
+    setState(() => _ledgers = ledgers);
+    await _load();
+  }
+
+  /// [id] 장부의 저장소를 만들어 활성 장부로 붙인다(디스크는 읽지 않음).
+  Future<void> _attachLedger(String id) async {
+    final lp = widget.paths.forLedger(id);
+    await lp.ensureDirectories();
+    _categoryRepo = CategoryRepository(lp);
+    _txnRepo = TransactionRepository(lp);
+    _activeLedgerId = id;
+  }
+
+  /// 활성 장부를 [id]로 전환하고 데이터를 다시 읽는다.
+  Future<void> _switchLedger(String id) async {
+    if (id == _activeLedgerId) return;
+    await widget.ledgers.setActive(id);
+    await _attachLedger(id);
+    await _load();
+  }
+
+  /// 활성 장부 이름. AppBar 제목에 쓴다.
+  String get _activeLedgerName {
+    for (final l in _ledgers) {
+      if (l.id == _activeLedgerId) return l.name;
+    }
+    return '가계부';
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final categories = await widget.categories.load();
-    final transactions = await widget.transactions.load(_month.year);
+    final categories = await _categoryRepo.load();
+    final transactions = await _txnRepo.load(_month.year);
     // 앞선 연도들의 누적 잔액은 작년 말일까지의 balanceUntil로 한 번만 읽는다.
-    final priorBalance = await widget.transactions.balanceUntil(
+    final priorBalance = await _txnRepo.balanceUntil(
       DateTime(_month.year - 1, 12, 31),
     );
     if (!mounted) return;
@@ -106,7 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (_) => TransactionFormScreen(
           categories: _categories,
-          transactions: widget.transactions,
+          transactions: _txnRepo,
         ),
       ),
     );
@@ -120,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (_) => TransactionFormScreen(
           categories: _categories,
-          transactions: widget.transactions,
+          transactions: _txnRepo,
           existing: transaction,
         ),
       ),
@@ -134,15 +185,16 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => CategoryScreen(
-          categories: widget.categories,
-          transactions: widget.transactions,
+          categories: _categoryRepo,
+          transactions: _txnRepo,
         ),
       ),
     );
     await _load();
   }
 
-  /// 백업/불러오기 화면을 열고, 복원됐으면(=pop(true)) 데이터를 다시 읽는다.
+  /// 백업/불러오기 화면을 열고, 복원됐으면(=pop(true)) 전체를 다시 초기화한다.
+  /// 복원으로 장부 구성·활성 장부가 통째로 바뀔 수 있으므로 _initLedgers로 재구성한다.
   Future<void> _openBackup() async {
     final restored = await Navigator.push<bool>(
       context,
@@ -150,7 +202,66 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => BackupScreen(service: widget.backup),
       ),
     );
-    if (restored == true) await _load();
+    if (restored == true) await _initLedgers();
+  }
+
+  /// 장부 관리 화면을 열고, 돌아오면 장부 구성을 다시 초기화한다.
+  /// (활성 장부가 삭제됐을 수도 있으므로 _initLedgers로 안전하게 재구성)
+  Future<void> _openLedgers() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LedgerScreen(ledgers: widget.ledgers),
+      ),
+    );
+    await _initLedgers();
+  }
+
+  /// 장부 전환/관리 메뉴(바텀시트)를 연다.
+  Future<void> _openLedgerMenu() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('장부 선택',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ),
+            for (final l in _ledgers)
+              ListTile(
+                leading: Icon(
+                  l.id == _activeLedgerId
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: l.id == _activeLedgerId
+                      ? Theme.of(ctx).colorScheme.primary
+                      : null,
+                ),
+                title: Text(l.name),
+                onTap: () => Navigator.pop(ctx, l.id),
+              ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('장부 관리…'),
+              onTap: () => Navigator.pop(ctx, '__manage__'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null) return;
+    if (selected == '__manage__') {
+      await _openLedgers();
+    } else {
+      await _switchLedger(selected);
+    }
   }
 
   void _changeMonth(int delta) {
@@ -192,7 +303,25 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('가계부'),
+        title: InkWell(
+          onTap: _loading ? null : _openLedgerMenu,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    _activeLedgerName,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Icon(Icons.arrow_drop_down),
+              ],
+            ),
+          ),
+        ),
         actions: [
           IconButton(
             onPressed: _loading ? null : _openCategories,

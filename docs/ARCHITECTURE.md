@@ -1,6 +1,7 @@
 # Money App — 프로젝트 구조
 
 가계부(개인 수입/지출 기록) Flutter 앱. 서버/DB 없이 **로컬 파일(CSV + JSON)**로만 동작한다.
+한 앱에서 여러 **장부**(예: "생활비 가계부", "용돈 가계부")를 나눠 관리한다.
 이 문서는 코드 구조의 단일 참조점이다. 작업 전 이 문서로 전체 그림을 잡는다.
 
 > **작업 시 주의** (Plan 규칙)
@@ -23,20 +24,23 @@ lib/
 ├── format.dart                       금액 천단위/「원」 포맷 헬퍼
 ├── models/                           순수 데이터 모델 (Flutter 의존 없음)
 │   ├── transaction.dart              Transaction: CSV 한 행과 1:1, 날짜 파싱/직렬화 포함
-│   └── category.dart                 Category: categories.json 한 항목과 1:1. parentId로 2단계 트리
+│   ├── category.dart                 Category: categories.json 한 항목과 1:1. parentId로 2단계 트리
+│   └── ledger.dart                   Ledger: ledgers.json 한 항목과 1:1 (id·name·sortOrder)
 ├── data/                             파일 경로 + 저장소(repository) 계층
-│   ├── app_paths.dart                AppPaths: money_data/ 경로 헬퍼, 디렉토리 보장
+│   ├── app_paths.dart                AppPaths: money_data/ 경로 헬퍼. ledgerId로 장부별 데이터 경로(forLedger). root는 항상 money_data
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
 │   ├── default_categories.dart       기본 2단계 카테고리 트리 + type별 "미분류" 헬퍼
+│   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add/rename/delete, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
 │   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil
-│   └── backup_service.dart           BackupService: money_data 전체 zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
+│   └── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 월 선택 + 월별 요약 + 거래 목록(날짜별 그룹, 행마다 항목·카테고리) + FAB + 카테고리 관리/백업 진입
-    ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제
+    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목(장부 이름) 탭 → 장부 전환/관리 메뉴. 카테고리 관리/백업 진입
+    ├── ledger_screen.dart            장부 관리: 장부 추가·이름수정·삭제(마지막 한 개는 삭제 불가)
+    ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
     └── backup_screen.dart            백업: file_picker로 저장 위치 선택(Google Drive 폴더 등)해 zip 내보내기 /
-                                       불러오기: zip 골라 복원. 복원 시 pop(true) → 홈 재로드
+                                       불러오기: zip 골라 복원. 복원 시 pop(true) → 홈 재초기화(_initLedgers)
 ```
 > `widgets/` 디렉토리는 계획상 존재하나 아직 없음. 재사용 위젯은 현재 각 화면 파일 내 private 위젯
 > (`_MonthSelector`, `_SummaryBar`, `_DateHeader`, `_TransactionTile`, `_DateField`, `_CategoryField`, `_CategoryPicker`)으로 둔다.
@@ -52,13 +56,30 @@ lib/
   따라서 `.where(isTopLevel)` / `.where(parentId == x)`가 각각 sortOrder 오름차순을 그대로 돌려준다.
 - **하위호환**: `parentId`는 후속 필드라 옛 categories.json엔 없을 수 있음 → 없으면 대분류로 간주.
 
+## 장부 (다중 가계부)
+- 한 앱에서 여러 장부를 나눠 쓴다. 각 장부는 독립된 거래·카테고리를 가진다.
+- **장부 목록**: `ledgers.json` (id·name·sortOrder). **활성 장부 id**: `settings.json`의 `activeLedgerId`.
+- **데이터 위치**: 장부별 데이터는 `ledgers/<id>/` 아래에 둔다. `AppPaths.forLedger(id)`가
+  그 경로를 가리키는 새 AppPaths를 만든다. `root`는 ledgerId와 무관하게 항상 `money_data`라,
+  **백업 한 번에 모든 장부가 함께 담기고** 복원도 전체가 한 번에 이뤄진다.
+- **하위호환/마이그레이션**: 옛 단일 장부 레이아웃(`money_data/transactions`, `categories.json`)은
+  `LedgerRepository.ensureInitialized()`가 첫 실행/복원 직후 기본 장부(`ledgers/default/`)로 옮긴다.
+  옛 형식 백업을 복원해도 같은 경로로 마이그레이션되므로 안전하다.
+- **활성 장부 전환**: HomeScreen이 활성 장부 id로 `CategoryRepository`/`TransactionRepository`를
+  새로 만들어 붙인다. 전환·복원·장부 관리 후엔 `_initLedgers()`로 안전하게 재구성한다
+  (활성 장부가 삭제됐을 수 있음 → 없으면 첫 장부로 대체).
+- 장부 삭제는 그 데이터 폴더째 지운다(되돌릴 수 없음). 마지막 한 개 장부는 삭제 불가.
+
 ## 데이터 저장 (런타임)
 앱 문서 디렉토리 하위 `money_data/`:
 ```
 money_data/
-├── transactions/<year>.csv    연도별 거래. 첫 줄은 헤더
-├── categories.json            카테고리 목록(없으면 기본값으로 자동 생성)
-└── settings.json              (현재 미사용, 후속용)
+├── ledgers/
+│   └── <ledgerId>/
+│       ├── transactions/<year>.csv    연도별 거래. 첫 줄은 헤더
+│       └── categories.json            카테고리 목록(없으면 기본값으로 자동 생성)
+├── ledgers.json                       장부 목록(id·name·sortOrder)
+└── settings.json                      activeLedgerId 등
 ```
 - **복원 전 안전백업**은 `money_data/` 바깥, 형제 디렉토리 `money_safety_backups/`에
   `safety_backup_yyyyMMdd_HHmmss.zip`로 쌓인다(data 폴더를 비워도 지워지지 않도록 root 밖에 둠).
@@ -78,14 +99,17 @@ money_data/
 ## 계층 / 데이터 흐름
 ```
 main.dart
-  └─ AppPaths.create()            앱 문서 디렉토리 탐색 + money_data 디렉토리 생성
-  └─ CategoryRepository(paths)    ┐ 저장소/서비스를 생성해
-  └─ TransactionRepository(paths) │ HomeScreen에 주입(DI)
-  └─ BackupService(paths)         ┘
-        └─ HomeScreen             저장소를 읽어 화면 구성, FAB/탭으로
+  └─ AppPaths.create()            앱 문서 디렉토리 탐색 + money_data 루트 생성
+  └─ LedgerRepository(paths)      ┐ 장부 저장소/백업 서비스를 생성해
+  └─ BackupService(paths)         ┘ HomeScreen에 주입(DI). (paths도 함께 넘김)
+        └─ HomeScreen             _initLedgers(): 장부 초기화/마이그레이션 후
+              │                   활성 장부의 Category/TransactionRepository를 만들어 붙임
+              │                   (paths.forLedger(id)). AppBar 제목 탭 → 장부 전환/관리
               └─ TransactionFormScreen 폼에서 add/update/delete 후 pop(true)
-              └─ BackupScreen          백업/복원. 복원 성공 시 pop(true)
-        └─ pop(true) 받으면 HomeScreen 이 _load()로 목록 재조회
+              └─ CategoryScreen        활성 장부의 카테고리 관리
+              └─ LedgerScreen          장부 추가/이름수정/삭제 → 돌아오면 _initLedgers()
+              └─ BackupScreen          백업/복원. 복원 성공 시 pop(true) → _initLedgers()
+        └─ pop(true) 받으면 HomeScreen 이 _load()(또는 _initLedgers())로 재조회
 ```
 - **모델 ↔ 파일 변환은 모델이 책임**: `Transaction.fromCells/toCells`, `Category.fromJson/toJson`
 - **파일 I/O는 저장소가 책임**: 화면은 저장소 메서드만 호출, 파일을 직접 만지지 않음
@@ -107,7 +131,8 @@ main.dart
 ## 테스트 (`test/`)
 모델·저장소·유틸 단위 테스트. 실행: `flutter test`
 - `models_test.dart`, `category_repository_test.dart`, `csv_test.dart`,
-  `transaction_repository_test.dart`, `format_test.dart`, `backup_service_test.dart`
+  `transaction_repository_test.dart`, `format_test.dart`, `backup_service_test.dart`,
+  `ledger_repository_test.dart`(장부 생성/마이그레이션/추가/삭제/활성)
 - 저장소 테스트는 `AppPaths.forRoot(임시 디렉토리)`로 격리
 
 ## 자주 쓰는 명령
