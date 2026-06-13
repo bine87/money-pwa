@@ -488,52 +488,45 @@ class _HomeScreenState extends State<HomeScreen> {
     final showDate = !_loading && !_locked;
     return Scaffold(
       appBar: AppBar(
-        // 장부 선택을 왼쪽 끝에 붙이려 기본 여백을 줄인다.
-        titleSpacing: 8,
-        // 최상단: [장부선택] — [날짜] — (오른쪽 actions의 햄버거 메뉴)
-        title: Row(
-          children: [
-            // 왼쪽: 장부 선택(탭하면 장부 전환/관리 시트).
-            Flexible(
-              child: InkWell(
-                onTap: _loading ? null : _openLedgerMenu,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _activeLedgerName,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+        // 장부 선택을 왼쪽에 두되, 날짜가 화면 정중앙에 고정되도록 넓힌다.
+        leadingWidth: 160,
+        leading: Align(
+          alignment: Alignment.centerLeft,
+          child: InkWell(
+            onTap: _loading ? null : _openLedgerMenu,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      _activeLedgerName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const Icon(Icons.arrow_drop_down, size: 18),
-                    ],
+                    ),
                   ),
-                ),
+                  const Icon(Icons.arrow_drop_down, size: 18),
+                ],
               ),
             ),
-            // 가운데: 날짜 선택(이전/다음 + 라벨 탭→달력).
-            if (showDate)
-              Expanded(
-                child: _MonthSelector(
-                  month: _month,
-                  yearView: _yearView,
-                  onPrev: () => _step(-1),
-                  onNext: () => _step(1),
-                  onPickDate: _pickMonth,
-                ),
-              )
-            else
-              const Spacer(),
-          ],
+          ),
         ),
+        // 가운데(화면 정중앙 고정): 날짜 선택(이전/다음 + 라벨 탭→달력).
+        centerTitle: true,
+        title: showDate
+            ? _MonthSelector(
+                month: _month,
+                yearView: _yearView,
+                onPrev: () => _step(-1),
+                onNext: () => _step(1),
+                onPickDate: _pickMonth,
+              )
+            : null,
         actions: [
           // 상단 액션은 모두 메뉴 하나로 모아 화면 공간을 아낀다.
           // 잠긴 상태에선 그 장부의 데이터 접근(검색·카테고리 관리·보기 옵션)을
@@ -857,6 +850,7 @@ class _MonthSelector extends StatelessWidget {
 }
 
 /// 수입 / 지출(이번 달) / 잔액(전 기간 누적) 요약.
+/// 각 항목을 옅은 색 카드로 묶어 한눈에 종류가 구분되도록 한다.
 class _SummaryBar extends StatelessWidget {
   const _SummaryBar({required this.transactions, required this.balance});
 
@@ -865,6 +859,9 @@ class _SummaryBar extends StatelessWidget {
 
   /// 표시 중인 달 말일까지의 전 기간 누적 잔액.
   final int balance;
+
+  /// 잔액 카드 색: 마이너스면 지출색(경고), 아니면 차분한 청색.
+  static const Color _balancePositive = Color(0xFF4A6FA5);
 
   @override
   Widget build(BuildContext context) {
@@ -878,16 +875,34 @@ class _SummaryBar extends StatelessWidget {
       }
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _SummaryItem(label: '수입', amount: income, color: Colors.teal),
-          _SummaryItem(label: '지출', amount: expense, color: AppColors.expense),
-          _SummaryItem(
-            label: '잔액',
-            amount: balance,
-            color: balance < 0 ? AppColors.expense : Colors.black87,
+          Expanded(
+            child: _SummaryItem(
+              icon: Icons.south_west,
+              label: '수입',
+              amount: income,
+              color: AppColors.income,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _SummaryItem(
+              icon: Icons.north_east,
+              label: '지출',
+              amount: expense,
+              color: AppColors.expense,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _SummaryItem(
+              icon: Icons.account_balance_wallet_outlined,
+              label: '잔액',
+              amount: balance,
+              color: balance < 0 ? AppColors.expense : _balancePositive,
+            ),
           ),
         ],
       ),
@@ -895,33 +910,61 @@ class _SummaryBar extends StatelessWidget {
   }
 }
 
+/// 요약 카드 한 칸: 옅은 색 배경 위에 [아이콘+라벨]과 금액.
 class _SummaryItem extends StatelessWidget {
   const _SummaryItem({
+    required this.icon,
     required this.label,
     required this.amount,
     required this.color,
   });
 
+  final IconData icon;
   final String label;
   final int amount;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-        const SizedBox(height: 2),
-        Text(
-          formatAmount(amount),
-          style: TextStyle(
-            color: color,
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-            fontFeatures: const [FontFeature.tabularFigures()],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 13, color: color),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 5),
+          // 금액이 길어도 카드를 넘지 않도록 폭에 맞춰 줄인다.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatAmount(amount),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
