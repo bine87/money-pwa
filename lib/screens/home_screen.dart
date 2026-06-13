@@ -647,7 +647,11 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DateHeader(date: group.date),
+            _DateHeader(
+              date: group.date,
+              income: group.income,
+              expense: group.expense,
+            ),
             for (final t in group.items)
               _TransactionTile(
                 transaction: t,
@@ -667,13 +671,26 @@ class _DayGroup {
 
   final DateTime date;
   final List<Transaction> items;
+
+  /// 그날 수입/지출 합계 (날짜 머리글에 표시).
+  int get income =>
+      items.where((t) => t.isIncome).fold(0, (s, t) => s + t.amount);
+  int get expense =>
+      items.where((t) => t.isExpense).fold(0, (s, t) => s + t.amount);
 }
 
-/// 날짜 그룹의 머리글. `M월 d일` 형식으로 한 번만 보여준다.
+/// 날짜 그룹의 머리글. 왼쪽 `M월 d일`, 오른쪽에 그날 지출/수입 합계.
+/// (한 화면 정보량을 늘리려고 비어 있던 머리글 오른쪽 공간을 합계로 채웠다)
 class _DateHeader extends StatelessWidget {
-  const _DateHeader({required this.date});
+  const _DateHeader({
+    required this.date,
+    required this.income,
+    required this.expense,
+  });
 
   final DateTime date;
+  final int income;
+  final int expense;
 
   @override
   Widget build(BuildContext context) {
@@ -681,9 +698,33 @@ class _DateHeader extends StatelessWidget {
       width: double.infinity,
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Text(
-        '${date.month}월 ${date.day}일',
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+      child: Row(
+        children: [
+          Text(
+            '${date.month}월 ${date.day}일',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+          const Spacer(),
+          if (expense > 0)
+            Text(
+              '지출 ${formatThousands(expense)}',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.red.shade400,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          if (expense > 0 && income > 0) const SizedBox(width: 8),
+          if (income > 0)
+            Text(
+              '수입 ${formatThousands(income)}',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.teal.shade400,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -711,24 +752,39 @@ class _MonthSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final label =
         yearView ? '${month.year}년' : '${month.year}년 ${month.month}월';
+    // 탭 영역(≥44dp)은 유지하되 화살표·라벨을 슬림하게 해 상단 높이를 줄인다.
+    const compact = BoxConstraints(minWidth: 44, minHeight: 44);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
+          IconButton(
+            onPressed: onPrev,
+            icon: const Icon(Icons.chevron_left),
+            visualDensity: VisualDensity.compact,
+            constraints: compact,
+            padding: EdgeInsets.zero,
+          ),
           InkWell(
             onTap: onPickDate,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Text(
                 label,
-                style: Theme.of(context).textTheme.titleLarge,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
             ),
           ),
-          IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+          IconButton(
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right),
+            visualDensity: VisualDensity.compact,
+            constraints: compact,
+            padding: EdgeInsets.zero,
+          ),
         ],
       ),
     );
@@ -757,7 +813,7 @@ class _SummaryBar extends StatelessWidget {
       }
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -789,14 +845,15 @@ class _SummaryItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
-        const SizedBox(height: 4),
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+        const SizedBox(height: 2),
         Text(
           formatAmount(amount),
           style: TextStyle(
             color: color,
             fontWeight: FontWeight.bold,
-            fontSize: 16,
+            fontSize: 14,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -827,6 +884,8 @@ class _TransactionTile extends StatelessWidget {
     // 항목이 비어 있는 옛 거래는 카테고리를 본문으로 둔다.
     final title = item.isEmpty ? categoryName : item;
     final badge = categoryName.isEmpty ? '·' : categoryName.substring(0, 1);
+    // 배지 색은 (대분류) 카테고리에서 결정 → 같은 카테고리를 색으로 묶어 본다.
+    final swatch = _badgeColor(categoryName);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -838,7 +897,7 @@ class _TransactionTile extends StatelessWidget {
               height: 22,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: income ? Colors.teal.shade50 : Colors.red.shade50,
+                color: swatch?.shade100 ?? Colors.grey.shade200,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -846,7 +905,7 @@ class _TransactionTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: income ? Colors.teal.shade700 : Colors.red.shade700,
+                  color: swatch?.shade800 ?? Colors.grey.shade700,
                 ),
               ),
             ),
@@ -866,6 +925,7 @@ class _TransactionTile extends StatelessWidget {
                 color: color,
                 fontWeight: FontWeight.bold,
                 fontSize: 13.5,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -873,4 +933,32 @@ class _TransactionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 카테고리 배지 색 팔레트. 차분한 톤으로 골라 한꺼번에 봐도 산만하지 않게 둔다.
+const _badgePalette = <MaterialColor>[
+  Colors.blue,
+  Colors.green,
+  Colors.deepOrange,
+  Colors.purple,
+  Colors.teal,
+  Colors.pink,
+  Colors.indigo,
+  Colors.brown,
+  Colors.cyan,
+  Colors.amber,
+  Colors.lightGreen,
+  Colors.deepPurple,
+];
+
+/// 카테고리 라벨(`대분류 · 소분류`)의 대분류로 색을 정한다.
+/// 같은 대분류의 거래는 늘 같은 색 배지를 받아 목록에서 시각적으로 묶인다.
+MaterialColor? _badgeColor(String categoryLabel) {
+  final key = categoryLabel.split(' · ').first;
+  if (key.isEmpty) return null;
+  var h = 0;
+  for (final c in key.codeUnits) {
+    h = h * 31 + c;
+  }
+  return _badgePalette[h.abs() % _badgePalette.length];
 }
