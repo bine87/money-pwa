@@ -510,52 +510,81 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          // 자주 쓰지 않는 보기 옵션은 메뉴로 모아 화면 공간을 아낀다.
-          // (검색 버튼 왼쪽에 둔다.)
+          // 상단 액션은 모두 메뉴 하나로 모아 화면 공간을 아낀다.
+          // 잠긴 상태에선 그 장부의 데이터 접근(검색·카테고리 관리·보기 옵션)을
+          // 막되, 백업/불러오기는 잠금과 무관하게 쓸 수 있도록 항목별로 막는다.
           PopupMenuButton<String>(
-            tooltip: '보기 옵션',
+            tooltip: '메뉴',
             icon: const Icon(Icons.more_vert),
-            enabled: !(_loading || _locked),
+            enabled: !_loading,
             onSelected: (value) {
-              if (value == 'year') {
-                _toggleYearView(!_yearView);
-              } else if (value == 'analysis') {
-                _openAnalysis();
+              switch (value) {
+                case 'year':
+                  _toggleYearView(!_yearView);
+                  break;
+                case 'analysis':
+                  _openAnalysis();
+                  break;
+                case 'search':
+                  _openSearch();
+                  break;
+                case 'categories':
+                  _openCategories();
+                  break;
+                case 'backup':
+                  _openBackup();
+                  break;
               }
             },
             itemBuilder: (context) => [
               CheckedPopupMenuItem<String>(
                 value: 'year',
                 checked: _yearView,
+                enabled: !_locked,
                 child: const Text('올해 보기'),
               ),
               const PopupMenuDivider(),
-              const PopupMenuItem<String>(
+              PopupMenuItem<String>(
+                value: 'search',
+                enabled: !_locked,
+                child: const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(Icons.search),
+                  title: Text('검색'),
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'categories',
+                enabled: !_locked,
+                child: const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(Icons.category_outlined),
+                  title: Text('카테고리 관리'),
+                ),
+              ),
+              PopupMenuItem<String>(
                 value: 'analysis',
-                child: ListTile(
+                enabled: !_locked,
+                child: const ListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   leading: Icon(Icons.bar_chart_outlined),
                   title: Text('분석'),
                 ),
               ),
+              const PopupMenuDivider(),
+              const PopupMenuItem<String>(
+                value: 'backup',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(Icons.backup_outlined),
+                  title: Text('백업 / 불러오기'),
+                ),
+              ),
             ],
-          ),
-          // 잠긴 상태에선 그 장부의 데이터 접근(검색·카테고리 관리)을 막는다.
-          IconButton(
-            onPressed: (_loading || _locked) ? null : _openSearch,
-            icon: const Icon(Icons.search),
-            tooltip: '검색',
-          ),
-          IconButton(
-            onPressed: (_loading || _locked) ? null : _openCategories,
-            icon: const Icon(Icons.category_outlined),
-            tooltip: '카테고리 관리',
-          ),
-          IconButton(
-            onPressed: _loading ? null : _openBackup,
-            icon: const Icon(Icons.backup_outlined),
-            tooltip: '백업 / 불러오기',
           ),
         ],
       ),
