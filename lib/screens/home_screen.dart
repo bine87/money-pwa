@@ -648,10 +648,10 @@ class _DateHeader extends StatelessWidget {
     return Container(
       width: double.infinity,
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Text(
         '${date.month}월 ${date.day}일',
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
       ),
     );
   }
@@ -772,7 +772,9 @@ class _SummaryItem extends StatelessWidget {
   }
 }
 
-/// 거래 한 줄: 항목 + 카테고리(한글) + 금액. (날짜는 그룹 머리글이 보여준다)
+/// 거래 한 줄(고밀도): [카테고리 첫 글자 배지] 항목 ─ 금액.
+/// 한 줄에 담아 한 화면에 더 많은 거래가 보이도록 했다. 카테고리는 가변이라
+/// 아이콘 대신 (대분류) 첫 글자를 색 배지로 둔다. (날짜는 그룹 머리글이 보여준다)
 class _TransactionTile extends StatelessWidget {
   const _TransactionTile({
     required this.transaction,
@@ -786,17 +788,56 @@ class _TransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = transaction.isIncome ? Colors.teal : Colors.red;
-    final sign = transaction.isIncome ? '+' : '-';
+    final income = transaction.isIncome;
+    final color = income ? Colors.teal : Colors.red;
+    final sign = income ? '+' : '-';
     final item = transaction.item.trim();
-    // 항목과 카테고리를 모두 표시한다. 항목이 비어 있는 옛 거래는 카테고리를 제목으로 둔다.
-    return ListTile(
+    // 항목이 비어 있는 옛 거래는 카테고리를 본문으로 둔다.
+    final title = item.isEmpty ? categoryName : item;
+    final badge = categoryName.isEmpty ? '·' : categoryName.substring(0, 1);
+    return InkWell(
       onTap: onTap,
-      title: Text(item.isEmpty ? categoryName : item),
-      subtitle: item.isEmpty ? null : Text(categoryName),
-      trailing: Text(
-        formatAmount(transaction.amount, sign: sign),
-        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+        child: Row(
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: income ? Colors.teal.shade50 : Colors.red.shade50,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                badge,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: income ? Colors.teal.shade700 : Colors.red.shade700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13.5),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              formatAmount(transaction.amount, sign: sign),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 13.5,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
