@@ -398,15 +398,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _changeMonth(int delta) {
-    final next = DateTime(_month.year, _month.month + delta);
+    _goToMonth(DateTime(_month.year, _month.month + delta));
+  }
+
+  /// 표시 중인 달을 [target]의 연·월로 옮긴다(day는 무시).
+  /// 연도가 바뀌면 목록을 새로 읽고(잔액도 함께), 같은 연도면 잔액만 갱신한다.
+  void _goToMonth(DateTime target) {
+    final next = DateTime(target.year, target.month);
+    if (next == _month) return;
     final yearChanged = next.year != _month.year;
     setState(() => _month = next);
-    // 연도가 바뀌면 목록을 새로 읽고(잔액도 함께), 같은 연도면 잔액만 갱신한다.
     if (yearChanged) {
       _load();
     } else {
       _refreshBalance();
     }
+  }
+
+  /// 달력을 띄워 특정 날짜를 고르면 그 달로 바로 이동한다.
+  Future<void> _pickMonth() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _month,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) _goToMonth(picked);
   }
 
   /// 현재 달에 속하는 거래만 최신 날짜순으로 추려낸다.
@@ -494,6 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           month: _month,
                           onPrev: () => _changeMonth(-1),
                           onNext: () => _changeMonth(1),
+                          onPickDate: _pickMonth,
                         ),
                         _SummaryBar(
                           transactions: _monthTransactions,
@@ -603,16 +621,19 @@ class _DateHeader extends StatelessWidget {
 }
 
 /// 이전/다음 화살표와 `yyyy년 M월` 표시.
+/// 가운데 라벨을 누르면 달력이 떠서 특정 날짜의 달로 바로 이동한다.
 class _MonthSelector extends StatelessWidget {
   const _MonthSelector({
     required this.month,
     required this.onPrev,
     required this.onNext,
+    required this.onPickDate,
   });
 
   final DateTime month;
   final VoidCallback onPrev;
   final VoidCallback onNext;
+  final VoidCallback onPickDate;
 
   @override
   Widget build(BuildContext context) {
@@ -622,9 +643,23 @@ class _MonthSelector extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
-          Text(
-            '${month.year}년 ${month.month}월',
-            style: Theme.of(context).textTheme.titleLarge,
+          InkWell(
+            onTap: onPickDate,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${month.year}년 ${month.month}월',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.calendar_today_outlined, size: 18),
+                ],
+              ),
+            ),
           ),
           IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
         ],
