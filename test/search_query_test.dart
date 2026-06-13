@@ -58,6 +58,45 @@ void main() {
     });
   });
 
+  group('SearchQuery 카테고리 매칭', () {
+    test('지정한 카테고리 id만 통과한다', () {
+      const q = SearchQuery(categoryIds: {'food'});
+      expect(q.hasCriteria, isTrue);
+      expect(q.matches(txn()), isTrue); // txn의 categoryId = food
+      expect(q.matches(txn(item: '아무거나')), isTrue);
+    });
+
+    test('카테고리 미지정이면 조건에서 빠진다(모든 카테고리 대상)', () {
+      const q = SearchQuery();
+      expect(q.hasCriteria, isFalse);
+      expect(q.matches(txn()), isTrue);
+    });
+
+    test('여러 카테고리 id 중 하나라도 들면 통과', () {
+      const q = SearchQuery(categoryIds: {'food', 'transport'});
+      expect(q.matches(txn()), isTrue); // food 포함
+    });
+
+    test('AND면 카테고리와 항목을 함께 만족해야 한다', () {
+      const q = SearchQuery(categoryIds: {'transport'}, item: '커피');
+      // 카테고리 X(food) → AND 실패
+      expect(q.matches(txn()), isFalse);
+      // 카테고리 O + 항목 O
+      const q2 = SearchQuery(categoryIds: {'food'}, item: '커피');
+      expect(q2.matches(txn()), isTrue);
+    });
+
+    test('OR면 카테고리 거래는 항목이 달라도 모두 통과', () {
+      const q = SearchQuery(
+        categoryIds: {'food'},
+        item: '택시',
+        combine: SearchCombine.or,
+      );
+      // 항목은 안 맞지만 카테고리(food)가 맞으므로 통과
+      expect(q.matches(txn()), isTrue);
+    });
+  });
+
   group('SearchQuery AND/OR 결합', () {
     test('AND는 사용 중인 조건을 모두 만족해야 한다', () {
       const q = SearchQuery(item: '커피', amountMin: 6000);

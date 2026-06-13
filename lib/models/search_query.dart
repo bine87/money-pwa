@@ -11,7 +11,10 @@ enum SearchPeriod { thisMonth, lastYear, all }
 /// - **항목/메모**: 부분일치(대소문자 무시). 비어 있으면 그 조건은 사용하지 않는다.
 /// - **금액**: [amountMin]~[amountMax] 범위(양끝 포함). 한쪽만 주면 이상/이하로 동작한다.
 ///   둘 다 null이면 금액 조건은 사용하지 않는다.
-/// - **결합**: 사용 중인 조건들을 [combine](AND/OR)로 묶는다.
+/// - **카테고리**: [categoryIds]에 든 categoryId만 통과. 비어 있으면(미지정) 모든
+///   카테고리를 대상으로 본다. 대분류를 고르면 그 소분류 id들까지 펼쳐 담아 넘긴다.
+/// - **결합**: 사용 중인 조건들을 [combine](AND/OR)로 묶는다. 그래서 카테고리도
+///   AND면 다른 조건과 함께 만족해야 하고, OR면 그 카테고리 거래는 모두 통과한다.
 ///
 /// 순수 Dart(모델)라 Flutter 의존이 없고 단위 테스트로 검증한다.
 class SearchQuery {
@@ -19,6 +22,7 @@ class SearchQuery {
   final String memo;
   final int? amountMin;
   final int? amountMax;
+  final Set<String> categoryIds;
   final SearchCombine combine;
   final SearchPeriod period;
 
@@ -27,6 +31,7 @@ class SearchQuery {
     this.memo = '',
     this.amountMin,
     this.amountMax,
+    this.categoryIds = const {},
     this.combine = SearchCombine.and,
     this.period = SearchPeriod.lastYear,
   });
@@ -34,9 +39,10 @@ class SearchQuery {
   bool get _hasItem => item.trim().isNotEmpty;
   bool get _hasMemo => memo.trim().isNotEmpty;
   bool get _hasAmount => amountMin != null || amountMax != null;
+  bool get _hasCategory => categoryIds.isNotEmpty;
 
   /// 기간을 빼고, 실제로 사용 중인 검색 조건이 하나라도 있는지.
-  bool get hasCriteria => _hasItem || _hasMemo || _hasAmount;
+  bool get hasCriteria => _hasItem || _hasMemo || _hasAmount || _hasCategory;
 
   /// [period]가 가리키는 날짜 구간 (from, to) — 양끝 포함, [now] 기준.
   /// 저장소에서 이 구간의 거래만 읽어오는 데 쓴다.
@@ -72,6 +78,9 @@ class SearchQuery {
       final okMin = amountMin == null || t.amount >= amountMin!;
       final okMax = amountMax == null || t.amount <= amountMax!;
       checks.add(okMin && okMax);
+    }
+    if (_hasCategory) {
+      checks.add(categoryIds.contains(t.categoryId));
     }
     return combine == SearchCombine.and
         ? checks.every((c) => c)

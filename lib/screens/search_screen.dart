@@ -36,6 +36,9 @@ class _SearchScreenState extends State<SearchScreen> {
   final _maxController = TextEditingController();
   final _memoController = TextEditingController();
 
+  /// 사용자가 고른 카테고리 id(대분류·소분류 섞여 있을 수 있다). 비어 있으면 전체.
+  final Set<String> _selectedCategoryIds = {};
+
   SearchCombine _combine = SearchCombine.and;
   SearchPeriod _period = SearchPeriod.lastYear;
 
@@ -60,9 +63,110 @@ class _SearchScreenState extends State<SearchScreen> {
         memo: _memoController.text,
         amountMin: parseAmount(_minController.text),
         amountMax: parseAmount(_maxController.text),
+        categoryIds: _expandedCategoryIds(),
         combine: _combine,
         period: _period,
       );
+
+  /// 고른 카테고리를 매칭용 id 집합으로 펼친다. 대분류를 고르면 그 대분류 자신과
+  /// 모든 소분류 id를 함께 담아, 그 대분류 아래 거래까지 모두 잡히게 한다.
+  Set<String> _expandedCategoryIds() {
+    if (_selectedCategoryIds.isEmpty) return const {};
+    final childrenByParent = <String, List<String>>{};
+    for (final c in widget.categories) {
+      if (!c.isTopLevel) {
+        childrenByParent.putIfAbsent(c.parentId, () => []).add(c.id);
+      }
+    }
+    final out = <String>{};
+    for (final id in _selectedCategoryIds) {
+      out.add(id);
+      out.addAll(childrenByParent[id] ?? const []);
+    }
+    return out;
+  }
+
+  /// 카테고리 다중 선택 다이얼로그. 대분류 + 그 아래 소분류를 체크박스로 고른다.
+  Future<void> _pickCategories() async {
+    final temp = {..._selectedCategoryIds};
+    final topLevels = widget.categories.where((c) => c.isTopLevel).toList();
+    final childrenByParent = <String, List<Category>>{};
+    for (final c in widget.categories) {
+      if (!c.isTopLevel) {
+        childrenByParent.putIfAbsent(c.parentId, () => []).add(c);
+      }
+    }
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void toggle(String id, bool? on) => setLocal(() {
+                if (on == true) {
+                  temp.add(id);
+                } else {
+                  temp.remove(id);
+                }
+              });
+          return AlertDialog(
+            title: const Text('카테고리 선택'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final top in topLevels) ...[
+                    CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        top.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      value: temp.contains(top.id),
+                      onChanged: (v) => toggle(top.id, v),
+                    ),
+                    for (final child
+                        in childrenByParent[top.id] ?? const <Category>[])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 24),
+                        child: CheckboxListTile(
+                          dense: true,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(child.name),
+                          value: temp.contains(child.id),
+                          onChanged: (v) => toggle(child.id, v),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              if (temp.isNotEmpty)
+                TextButton(
+                  onPressed: () => setLocal(temp.clear),
+                  child: const Text('전체 해제'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, temp),
+                child: const Text('확인'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result == null) return;
+    setState(() {
+      _selectedCategoryIds
+        ..clear()
+        ..addAll(result);
+    });
+  }
 
   Future<void> _runSearch() async {
     final query = _buildQuery();
@@ -155,6 +259,8 @@ class _SearchScreenState extends State<SearchScreen> {
             onSubmitted: (_) => _runSearch(),
           ),
           const SizedBox(height: 12),
+          _buildCategorySelector(),
+          const SizedBox(height: 12),
           Row(
             children: [
               SegmentedButton<SearchCombine>(
@@ -185,6 +291,41 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCategorySelector() {
+    final selected = _selectedCategoryIds.toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _pickCategories,
+          icon: const Icon(Icons.category_outlined),
+          label: Text(
+            selected.isEmpty
+                ? '카테고리 — 전체'
+                : '카테고리 ${selected.length}개 선택됨',
+          ),
+        ),
+        if (selected.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final id in selected)
+                Chip(
+                  label: Text(widget.categoryLabel(id)),
+                  onDeleted: () =>
+                      setState(() => _selectedCategoryIds.remove(id)),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
