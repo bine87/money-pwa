@@ -19,6 +19,11 @@ String formatThousands(int value) {
 String formatAmount(int value, {String sign = ''}) =>
     '$sign${formatThousands(value)}원';
 
+/// 금액을 만원 단위로 반올림해 `123만원` 형태로 만든다.
+/// 만원 미만은 반올림되며, 0(또는 만원 미만)은 `0만원`이 된다.
+/// 예) 1,234,567 → "123만원", 567,000 → "57만원", -5,000 → "-1만원"
+String formatManWon(int value) => '${formatThousands((value / 10000).round())}만원';
+
 /// 차트 막대 라벨처럼 좁은 공간에 쓰는 축약 금액. 만/억 단위로 줄인다.
 /// 예) 0 → "", 1234 → "1,234", 123000 → "12.3만", 150000000 → "1.5억"
 /// 끝자리가 딱 떨어지면 소수점을 생략한다(20000 → "2만").

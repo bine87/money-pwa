@@ -81,6 +81,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 화살표는 연 단위로 이동하고, 요약/잔액도 그 해 전체 기준이 된다.
   bool _yearView = false;
 
+  /// true면 상단 요약(수입/지출/잔액)을 만원 단위로 반올림해 표시한다.
+  bool _manWonUnit = false;
+
   @override
   void initState() {
     super.initState();
@@ -549,6 +552,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     case 'year':
                       _toggleYearView(!_yearView);
                       break;
+                    case 'manwon':
+                      setState(() => _manWonUnit = !_manWonUnit);
+                      break;
                     case 'analysis':
                       _openAnalysis();
                       break;
@@ -569,6 +575,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     checked: _yearView,
                     enabled: !_locked,
                     child: const Text('올해 보기'),
+                  ),
+                  CheckedPopupMenuItem<String>(
+                    value: 'manwon',
+                    checked: _manWonUnit,
+                    enabled: !_locked,
+                    child: const Text('만원 단위'),
                   ),
                   const PopupMenuDivider(),
                   PopupMenuItem<String>(
@@ -652,6 +664,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _SummaryBar(
                           transactions: _visibleTransactions,
                           balance: _balance,
+                          manWon: _manWonUnit,
                         ),
                         const Divider(height: 1),
                         Expanded(child: _buildList()),
@@ -862,13 +875,20 @@ class _MonthSelector extends StatelessWidget {
 /// 수입 / 지출(이번 달) / 잔액(전 기간 누적) 요약.
 /// 각 항목을 옅은 색 카드로 묶어 한눈에 종류가 구분되도록 한다.
 class _SummaryBar extends StatelessWidget {
-  const _SummaryBar({required this.transactions, required this.balance});
+  const _SummaryBar({
+    required this.transactions,
+    required this.balance,
+    required this.manWon,
+  });
 
   /// 이번 달 거래(수입·지출 합계 계산용).
   final List<Transaction> transactions;
 
   /// 표시 중인 달 말일까지의 전 기간 누적 잔액.
   final int balance;
+
+  /// true면 금액을 만원 단위로 반올림해 표시한다.
+  final bool manWon;
 
   /// 잔액 카드 색: 마이너스면 지출색(경고), 아니면 차분한 청색.
   static const Color _balancePositive = Color(0xFF4A6FA5);
@@ -894,6 +914,7 @@ class _SummaryBar extends StatelessWidget {
               label: '수입',
               amount: income,
               color: AppColors.income,
+              manWon: manWon,
             ),
           ),
           const SizedBox(width: 8),
@@ -903,6 +924,7 @@ class _SummaryBar extends StatelessWidget {
               label: '지출',
               amount: expense,
               color: AppColors.expense,
+              manWon: manWon,
             ),
           ),
           const SizedBox(width: 8),
@@ -912,6 +934,7 @@ class _SummaryBar extends StatelessWidget {
               label: '잔액',
               amount: balance,
               color: balance < 0 ? AppColors.expense : _balancePositive,
+              manWon: manWon,
             ),
           ),
         ],
@@ -927,12 +950,14 @@ class _SummaryItem extends StatelessWidget {
     required this.label,
     required this.amount,
     required this.color,
+    required this.manWon,
   });
 
   final IconData icon;
   final String label;
   final int amount;
   final Color color;
+  final bool manWon;
 
   @override
   Widget build(BuildContext context) {
@@ -964,7 +989,7 @@ class _SummaryItem extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              formatAmount(amount),
+              manWon ? formatManWon(amount) : formatAmount(amount),
               style: TextStyle(
                 color: color,
                 fontWeight: FontWeight.bold,
