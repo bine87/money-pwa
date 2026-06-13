@@ -488,123 +488,134 @@ class _HomeScreenState extends State<HomeScreen> {
     final showDate = !_loading && !_locked;
     return Scaffold(
       appBar: AppBar(
-        // 장부 선택을 왼쪽에 두되, 날짜가 화면 정중앙에 고정되도록 넓힌다.
-        leadingWidth: 160,
-        leading: Align(
-          alignment: Alignment.centerLeft,
-          child: InkWell(
-            onTap: _loading ? null : _openLedgerMenu,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      _activeLedgerName,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_drop_down, size: 18),
-                ],
-              ),
-            ),
-          ),
-        ),
-        // 가운데(화면 정중앙 고정): 날짜 선택(이전/다음 + 라벨 탭→달력).
-        centerTitle: true,
-        title: showDate
-            ? _MonthSelector(
+        // leading/actions의 폭이 좌우 비대칭이라 centerTitle은 화면 정중앙을 보장하지
+        // 못한다. 그래서 좌(장부)·중(날짜)·우(메뉴)를 한 Stack에 직접 배치해
+        // 날짜를 화면 정중앙에 고정한다.
+        automaticallyImplyLeading: false,
+        titleSpacing: 0,
+        title: Stack(
+          alignment: Alignment.center,
+          children: [
+            // 가운데(절대 중앙 고정): 날짜 선택(이전/다음 + 라벨 탭→달력).
+            if (showDate)
+              _MonthSelector(
                 month: _month,
                 yearView: _yearView,
                 onPrev: () => _step(-1),
                 onNext: () => _step(1),
                 onPickDate: _pickMonth,
-              )
-            : null,
-        actions: [
-          // 상단 액션은 모두 메뉴 하나로 모아 화면 공간을 아낀다.
-          // 잠긴 상태에선 그 장부의 데이터 접근(검색·카테고리 관리·보기 옵션)을
-          // 막되, 백업/불러오기는 잠금과 무관하게 쓸 수 있도록 항목별로 막는다.
-          PopupMenuButton<String>(
-            tooltip: '메뉴',
-            icon: const Icon(Icons.more_vert),
-            enabled: !_loading,
-            onSelected: (value) {
-              switch (value) {
-                case 'year':
-                  _toggleYearView(!_yearView);
-                  break;
-                case 'analysis':
-                  _openAnalysis();
-                  break;
-                case 'search':
-                  _openSearch();
-                  break;
-                case 'categories':
-                  _openCategories();
-                  break;
-                case 'backup':
-                  _openBackup();
-                  break;
-              }
-            },
-            itemBuilder: (context) => [
-              CheckedPopupMenuItem<String>(
-                value: 'year',
-                checked: _yearView,
-                enabled: !_locked,
-                child: const Text('올해 보기'),
               ),
-              const PopupMenuDivider(),
-              PopupMenuItem<String>(
-                value: 'search',
-                enabled: !_locked,
-                child: const ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(Icons.search),
-                  title: Text('검색'),
+            // 왼쪽: 장부 선택. 가운데 날짜를 침범하지 않도록 폭을 제한한다.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: InkWell(
+                  onTap: _loading ? null : _openLedgerMenu,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _activeLedgerName,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              PopupMenuItem<String>(
-                value: 'categories',
-                enabled: !_locked,
-                child: const ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(Icons.category_outlined),
-                  title: Text('카테고리 관리'),
-                ),
+            ),
+            // 오른쪽: 메뉴(검색·카테고리·분석·백업·보기 옵션을 한데 모음).
+            // 잠긴 상태에선 그 장부의 데이터 접근을 막되, 백업/불러오기는 허용.
+            Align(
+              alignment: Alignment.centerRight,
+              child: PopupMenuButton<String>(
+                tooltip: '메뉴',
+                icon: const Icon(Icons.more_vert),
+                enabled: !_loading,
+                onSelected: (value) {
+                  switch (value) {
+                    case 'year':
+                      _toggleYearView(!_yearView);
+                      break;
+                    case 'analysis':
+                      _openAnalysis();
+                      break;
+                    case 'search':
+                      _openSearch();
+                      break;
+                    case 'categories':
+                      _openCategories();
+                      break;
+                    case 'backup':
+                      _openBackup();
+                      break;
+                  }
+                },
+                itemBuilder: (context) => [
+                  CheckedPopupMenuItem<String>(
+                    value: 'year',
+                    checked: _yearView,
+                    enabled: !_locked,
+                    child: const Text('올해 보기'),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'search',
+                    enabled: !_locked,
+                    child: const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.search),
+                      title: Text('검색'),
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'categories',
+                    enabled: !_locked,
+                    child: const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.category_outlined),
+                      title: Text('카테고리 관리'),
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'analysis',
+                    enabled: !_locked,
+                    child: const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.bar_chart_outlined),
+                      title: Text('분석'),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(
+                    value: 'backup',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.backup_outlined),
+                      title: Text('백업 / 불러오기'),
+                    ),
+                  ),
+                ],
               ),
-              PopupMenuItem<String>(
-                value: 'analysis',
-                enabled: !_locked,
-                child: const ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(Icons.bar_chart_outlined),
-                  title: Text('분석'),
-                ),
-              ),
-              const PopupMenuDivider(),
-              const PopupMenuItem<String>(
-                value: 'backup',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(Icons.backup_outlined),
-                  title: Text('백업 / 불러오기'),
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
       // 추가 버튼은 표준 위치(오른쪽 아래)로. 날짜는 상단으로 올라갔다.
       floatingActionButton: showDate
@@ -809,9 +820,12 @@ class _MonthSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final label =
         yearView ? '${month.year}년' : '${month.year}년 ${month.month}월';
-    // AppBar 안에 들어가므로 화살표 폭을 좁혀(36dp) 장부선택·메뉴와 함께 들어가게 한다.
+    // AppBar 안 Stack의 정중앙에 놓이므로, 콘텐츠 폭만 차지하도록 min으로 둔다.
+    // (max로 두면 화살표가 양끝으로 벌어져 좌우 위젯과 겹친다.)
+    // 화살표 폭은 좁혀(36dp) 좌우 위젯과 함께 들어가게 한다.
     const compact = BoxConstraints(minWidth: 36, minHeight: 44);
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         IconButton(
@@ -821,19 +835,15 @@ class _MonthSelector extends StatelessWidget {
           constraints: compact,
           padding: EdgeInsets.zero,
         ),
-        Flexible(
-          child: InkWell(
-            onTap: onPickDate,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
+        InkWell(
+          onTap: onPickDate,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),
         ),
