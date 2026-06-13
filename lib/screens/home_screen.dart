@@ -483,9 +483,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Text(
                     _activeLedgerName,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                const Icon(Icons.arrow_drop_down),
+                const Icon(Icons.arrow_drop_down, size: 18),
               ],
             ),
           ),
