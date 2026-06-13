@@ -71,6 +71,10 @@ class AppPaths {
   File get recentCategoryFile =>
       File('${root.parent.path}/money_recent_category.json');
 
+  /// 로컬 전용 UI 환경설정 파일(만원 단위 보기 등).
+  /// money_data 바깥에 둬서 백업·복원·데이터 초기화에 포함되지 않는다.
+  File get prefsFile => File('${root.parent.path}/money_prefs.json');
+
   Directory get transactionsDir => Directory('${dataDir.path}/transactions');
 
   File get categoriesFile => File('${dataDir.path}/categories.json');

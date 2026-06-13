@@ -7,6 +7,7 @@ import '../data/backup_service.dart';
 import '../data/category_repository.dart';
 import '../data/google_drive_service.dart';
 import '../data/ledger_repository.dart';
+import '../data/prefs_store.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/ledger.dart';
@@ -82,7 +83,11 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _yearView = false;
 
   /// true면 상단 요약(수입/지출/잔액)을 만원 단위로 반올림해 표시한다.
+  /// 로컬 전용 설정(PrefsStore)에 저장돼 앱을 껐다 켜도 유지된다.
   bool _manWonUnit = false;
+
+  /// 백업에 포함되지 않는 로컬 전용 UI 설정 저장소.
+  late final PrefsStore _prefs = PrefsStore(widget.paths);
 
   @override
   void initState() {
@@ -92,6 +97,14 @@ class _HomeScreenState extends State<HomeScreen> {
     // 앱이 새로 시작될 때(=initState)는 마지막 장부가 아니라 맨 위 장부로 연다.
     // (백그라운드→포그라운드 복귀는 initState를 다시 타지 않으므로 영향받지 않는다.)
     _initLedgers(resetToFirst: true);
+    _loadPrefs();
+  }
+
+  /// 로컬 전용 UI 설정(만원 단위 보기 등)을 읽어 화면에 반영한다.
+  Future<void> _loadPrefs() async {
+    final manWon = await _prefs.loadManWon();
+    if (!mounted) return;
+    setState(() => _manWonUnit = manWon);
   }
 
   void _toast(String message) {
@@ -554,6 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       break;
                     case 'manwon':
                       setState(() => _manWonUnit = !_manWonUnit);
+                      _prefs.saveManWon(_manWonUnit);
                       break;
                     case 'analysis':
                       _openAnalysis();
