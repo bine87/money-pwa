@@ -19,6 +19,7 @@ class TransactionFormScreen extends StatefulWidget {
     required this.categories,
     required this.transactions,
     this.existing,
+    this.initialType = 'expense',
   });
 
   /// 전체 카테고리(대분류·소분류 모두). 구분/대분류에 따라 화면에서 필터링한다.
@@ -27,6 +28,9 @@ class TransactionFormScreen extends StatefulWidget {
 
   /// 수정할 거래. null이면 추가 모드.
   final Transaction? existing;
+
+  /// 추가 모드에서 처음 선택할 구분('expense' 또는 'income'). 수정 모드에선 무시.
+  final String initialType;
 
   @override
   State<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -67,6 +71,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       _amountController.text = formatThousands(existing.amount);
       _memoController.text = existing.memo;
       _applyCategoryId(existing.categoryId);
+    } else {
+      _type = widget.initialType;
     }
     _ensureSelection();
     // 추가 모드: 최근 사용한 카테고리를 비동기로 불러와 기본 선택에 반영한다.

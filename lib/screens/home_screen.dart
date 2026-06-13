@@ -253,13 +253,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// 거래 추가 화면을 열고, 추가됐으면 목록을 다시 읽는다.
-  Future<void> _openAddForm() async {
+  /// [initialType]으로 구분(지출/수입)을 미리 선택한 상태로 연다.
+  Future<void> _openAddForm([String initialType = 'expense']) async {
     final added = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => TransactionFormScreen(
           categories: _categories,
           transactions: _txnRepo,
+          initialType: initialType,
         ),
       ),
     );
@@ -643,11 +645,30 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      // 추가 버튼은 표준 위치(오른쪽 아래)로. 날짜는 상단으로 올라갔다.
+      // 오른쪽 아래에 추가 버튼 둘: 왼쪽은 지출, 오른쪽은 수입으로 시작.
+      // 색으로 구분하고, 수입 버튼은 거래 추가 화면을 '수입' 선택 상태로 연다.
       floatingActionButton: showDate
-          ? FloatingActionButton(
-              onPressed: _openAddForm,
-              child: const Icon(Icons.add),
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'addExpense',
+                  backgroundColor: AppColors.expense,
+                  foregroundColor: Colors.white,
+                  onPressed: () => _openAddForm('expense'),
+                  icon: const Icon(Icons.add),
+                  label: const Text('지출'),
+                ),
+                const SizedBox(width: 12),
+                FloatingActionButton.extended(
+                  heroTag: 'addIncome',
+                  backgroundColor: AppColors.income,
+                  foregroundColor: Colors.white,
+                  onPressed: () => _openAddForm('income'),
+                  icon: const Icon(Icons.add),
+                  label: const Text('수입'),
+                ),
+              ],
             )
           : null,
       body: _loading
@@ -919,7 +940,7 @@ class _SummaryBar extends StatelessWidget {
       }
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Row(
         children: [
           Expanded(
@@ -976,12 +997,13 @@ class _SummaryItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -998,7 +1020,7 @@ class _SummaryItem extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 2),
           // 금액이 길어도 카드를 넘지 않도록 폭에 맞춰 줄인다.
           FittedBox(
             fit: BoxFit.scaleDown,
