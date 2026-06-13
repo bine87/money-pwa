@@ -558,12 +558,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: (_loading || _locked)
-          ? null
-          : FloatingActionButton(
-              onPressed: _openAddForm,
-              child: const Icon(Icons.add),
-            ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _locked
@@ -574,19 +568,40 @@ class _HomeScreenState extends State<HomeScreen> {
                     constraints: const BoxConstraints(maxWidth: 600),
                     child: Column(
                       children: [
-                        _MonthSelector(
-                          month: _month,
-                          yearView: _yearView,
-                          onPrev: () => _step(-1),
-                          onNext: () => _step(1),
-                          onPickDate: _pickMonth,
-                        ),
                         _SummaryBar(
                           transactions: _visibleTransactions,
                           balance: _balance,
                         ),
                         const Divider(height: 1),
                         Expanded(child: _buildList()),
+                        const Divider(height: 1),
+                        // 년/월 선택과 추가 버튼을 화면 하단에 함께 배치한다.
+                        SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _MonthSelector(
+                                    month: _month,
+                                    yearView: _yearView,
+                                    onPrev: () => _step(-1),
+                                    onNext: () => _step(1),
+                                    onPickDate: _pickMonth,
+                                  ),
+                                ),
+                                FloatingActionButton.small(
+                                  onPressed: _openAddForm,
+                                  child: const Icon(Icons.add),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
