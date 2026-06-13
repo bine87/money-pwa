@@ -63,6 +63,50 @@ class _LedgerScreenState extends State<LedgerScreen> {
     await _load();
   }
 
+  /// 장부 비밀번호를 추가·변경·삭제(잠금 해제)한다.
+  ///
+  /// 이미 잠긴 장부면 현재 비밀번호를 먼저 확인하고, 새 비밀번호를 비워서
+  /// 저장하면 잠금이 풀린다.
+  Future<void> _changePassword(Ledger ledger) async {
+    if (ledger.hasPassword) {
+      final current = await showPasswordPrompt(
+        context,
+        title: '${ledger.name} 비밀번호 확인',
+        message: '비밀번호를 변경하려면 현재 비밀번호를 입력하세요.',
+      );
+      if (current == null) return;
+      if (!widget.ledgers.verify(ledger, current)) {
+        _toast('비밀번호가 올바르지 않습니다.');
+        return;
+      }
+    }
+    if (!mounted) return;
+    final next = await showPasswordPrompt(
+      context,
+      title: ledger.hasPassword
+          ? '${ledger.name} 비밀번호 변경'
+          : '${ledger.name} 비밀번호 설정',
+      message: ledger.hasPassword
+          ? '새 비밀번호를 입력하세요. 비워서 저장하면 잠금이 해제됩니다.'
+          : '이 장부에 설정할 비밀번호를 입력하세요.',
+      label: '새 비밀번호',
+      helperText: '비워 두면 잠그지 않습니다.',
+      confirmLabel: '저장',
+    );
+    if (next == null) return;
+    await widget.ledgers.setPassword(ledger.id, next);
+    if (!mounted) return;
+    final String message;
+    if (next.isEmpty) {
+      message =
+          ledger.hasPassword ? '비밀번호 잠금을 해제했습니다.' : '비밀번호를 설정하지 않았습니다.';
+    } else {
+      message = ledger.hasPassword ? '비밀번호를 변경했습니다.' : '비밀번호를 설정했습니다.';
+    }
+    _toast(message);
+    await _load();
+  }
+
   Future<void> _deleteLedger(Ledger ledger) async {
     if (_all.length <= 1) {
       _toast('마지막 장부는 삭제할 수 없습니다.');
@@ -165,6 +209,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              icon: Icon(
+                                ledger.hasPassword
+                                    ? Icons.lock_reset
+                                    : Icons.lock_outline,
+                              ),
+                              tooltip:
+                                  ledger.hasPassword ? '비밀번호 변경' : '비밀번호 설정',
+                              onPressed: () => _changePassword(ledger),
+                            ),
                             IconButton(
                               icon: const Icon(Icons.edit_outlined),
                               tooltip: '이름 수정',

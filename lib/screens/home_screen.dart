@@ -491,6 +491,23 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
+          // 자주 쓰지 않는 보기 옵션은 메뉴로 모아 화면 공간을 아낀다.
+          // (검색 버튼 왼쪽에 둔다.)
+          PopupMenuButton<String>(
+            tooltip: '보기 옵션',
+            icon: const Icon(Icons.more_vert),
+            enabled: !(_loading || _locked),
+            onSelected: (value) {
+              if (value == 'year') _toggleYearView(!_yearView);
+            },
+            itemBuilder: (context) => [
+              CheckedPopupMenuItem<String>(
+                value: 'year',
+                checked: _yearView,
+                child: const Text('올해 보기'),
+              ),
+            ],
+          ),
           // 잠긴 상태에선 그 장부의 데이터 접근(검색·카테고리 관리)을 막는다.
           IconButton(
             onPressed: (_loading || _locked) ? null : _openSearch,
@@ -531,7 +548,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           onPrev: () => _step(-1),
                           onNext: () => _step(1),
                           onPickDate: _pickMonth,
-                          onToggleYearView: _toggleYearView,
                         ),
                         _SummaryBar(
                           transactions: _visibleTransactions,
@@ -642,8 +658,8 @@ class _DateHeader extends StatelessWidget {
 }
 
 /// 이전/다음 화살표와 기간 표시(`yyyy년 M월`, 올해 보기면 `yyyy년`).
-/// 가운데 라벨을 누르면 달력이 떠서 특정 날짜의 달로 바로 이동하고,
-/// "올해 보기" 체크박스로 한 해 전체를 한 목록으로 볼 수 있다.
+/// 가운데 라벨을 누르면 달력이 떠서 특정 날짜의 달로 바로 이동한다.
+/// "올해 보기" 토글은 AppBar의 보기 옵션 메뉴에 있다.
 class _MonthSelector extends StatelessWidget {
   const _MonthSelector({
     required this.month,
@@ -651,7 +667,6 @@ class _MonthSelector extends StatelessWidget {
     required this.onPrev,
     required this.onNext,
     required this.onPickDate,
-    required this.onToggleYearView,
   });
 
   final DateTime month;
@@ -659,58 +674,29 @@ class _MonthSelector extends StatelessWidget {
   final VoidCallback onPrev;
   final VoidCallback onNext;
   final VoidCallback onPickDate;
-  final ValueChanged<bool> onToggleYearView;
 
   @override
   Widget build(BuildContext context) {
     final label =
         yearView ? '${month.year}년' : '${month.year}년 ${month.month}월';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                  onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
-              InkWell(
-                onTap: onPickDate,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-              ),
-              IconButton(
-                  onPressed: onNext, icon: const Icon(Icons.chevron_right)),
-            ],
-          ),
-          // 한 해 전체를 한 목록으로 보는 토글.
+          IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
           InkWell(
-            onTap: () => onToggleYearView(!yearView),
+            onTap: onPickDate,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Checkbox(
-                    value: yearView,
-                    onChanged: (v) => onToggleYearView(v ?? false),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  const SizedBox(width: 4),
-                  const Text('올해 보기'),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
           ),
+          IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
         ],
       ),
     );
