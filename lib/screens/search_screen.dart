@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../colors.dart';
 import '../format.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
@@ -481,7 +482,7 @@ class _ResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = transaction.isIncome ? Colors.teal : Colors.red;
+    final color = transaction.isIncome ? AppColors.income : AppColors.expense;
     final sign = transaction.isIncome ? '+' : '-';
     final item = transaction.item.trim();
     final title = item.isEmpty ? categoryName : item;

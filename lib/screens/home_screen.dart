@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../colors.dart';
 import '../format.dart';
 import '../data/app_paths.dart';
 import '../data/backup_service.dart';
@@ -725,7 +726,7 @@ class _DateHeader extends StatelessWidget {
               '지출 ${formatThousands(expense)}',
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.red.shade400,
+                color: AppColors.expense,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -833,11 +834,11 @@ class _SummaryBar extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           _SummaryItem(label: '수입', amount: income, color: Colors.teal),
-          _SummaryItem(label: '지출', amount: expense, color: Colors.red),
+          _SummaryItem(label: '지출', amount: expense, color: AppColors.expense),
           _SummaryItem(
             label: '잔액',
             amount: balance,
-            color: balance < 0 ? Colors.red : Colors.black87,
+            color: balance < 0 ? AppColors.expense : Colors.black87,
           ),
         ],
       ),
@@ -893,7 +894,7 @@ class _TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final income = transaction.isIncome;
-    final color = income ? Colors.teal : Colors.red;
+    final color = income ? AppColors.income : AppColors.expense;
     final item = transaction.item.trim();
     // 항목이 비어 있는 옛 거래는 카테고리를 본문으로 둔다.
     final title = item.isEmpty ? categoryName : item;

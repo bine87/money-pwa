@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../colors.dart';
 import '../format.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
@@ -378,10 +379,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _summaryItem('수입', _periodIncome, Colors.teal),
-          _summaryItem('지출', _periodExpense, Colors.red),
+          _summaryItem('수입', _periodIncome, AppColors.income),
+          _summaryItem('지출', _periodExpense, AppColors.expense),
           _summaryItem('합계', balance,
-              balance < 0 ? Colors.red : Colors.black87, sign: true),
+              balance < 0 ? AppColors.expense : Colors.black87, sign: true),
         ],
       ),
     );
@@ -410,7 +411,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
   /// 추이 막대 차트. 선택 타입(지출/수입) 기준 세로 막대.
   Widget _buildTrend() {
-    final color = _type == 'income' ? Colors.teal : Colors.red;
+    final color = _type == 'income' ? AppColors.income : AppColors.expense;
     final values = _buckets
         .map((b) => _type == 'income' ? b.income : b.expense)
         .toList();
@@ -462,7 +463,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
   /// 카테고리별(대분류→소분류) 분석. 선택 타입·기간 기준.
   Widget _buildCategoryBreakdown() {
-    final color = _type == 'income' ? Colors.teal : Colors.red;
+    final color = _type == 'income' ? AppColors.income : AppColors.expense;
     final periodLabel = _grain == _Grain.month
         ? '${_anchor.month}월'
         : '${_anchor.year}년';
