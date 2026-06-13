@@ -484,30 +484,55 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 잠금/로딩 중이 아닐 때만 상단 날짜 선택을 보여준다(데이터가 있을 때만 의미).
+    final showDate = !_loading && !_locked;
     return Scaffold(
       appBar: AppBar(
-        title: InkWell(
-          onTap: _loading ? null : _openLedgerMenu,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    _activeLedgerName,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+        // 장부 선택을 왼쪽 끝에 붙이려 기본 여백을 줄인다.
+        titleSpacing: 8,
+        // 최상단: [장부선택] — [날짜] — (오른쪽 actions의 햄버거 메뉴)
+        title: Row(
+          children: [
+            // 왼쪽: 장부 선택(탭하면 장부 전환/관리 시트).
+            Flexible(
+              child: InkWell(
+                onTap: _loading ? null : _openLedgerMenu,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _activeLedgerName,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down, size: 18),
+                    ],
                   ),
                 ),
-                const Icon(Icons.arrow_drop_down, size: 18),
-              ],
+              ),
             ),
-          ),
+            // 가운데: 날짜 선택(이전/다음 + 라벨 탭→달력).
+            if (showDate)
+              Expanded(
+                child: _MonthSelector(
+                  month: _month,
+                  yearView: _yearView,
+                  onPrev: () => _step(-1),
+                  onNext: () => _step(1),
+                  onPickDate: _pickMonth,
+                ),
+              )
+            else
+              const Spacer(),
+          ],
         ),
         actions: [
           // 상단 액션은 모두 메뉴 하나로 모아 화면 공간을 아낀다.
@@ -588,6 +613,13 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+      // 추가 버튼은 표준 위치(오른쪽 아래)로. 날짜는 상단으로 올라갔다.
+      floatingActionButton: showDate
+          ? FloatingActionButton(
+              onPressed: _openAddForm,
+              child: const Icon(Icons.add),
+            )
+          : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _locked
@@ -598,40 +630,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     constraints: const BoxConstraints(maxWidth: 600),
                     child: Column(
                       children: [
+                        // 상단 메뉴와 요약(수입/지출/잔액)을 또렷이 가르는 구분선.
+                        Container(
+                          height: 3,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Theme.of(context).colorScheme.primary,
+                                Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.15),
+                              ],
+                            ),
+                          ),
+                        ),
                         _SummaryBar(
                           transactions: _visibleTransactions,
                           balance: _balance,
                         ),
                         const Divider(height: 1),
                         Expanded(child: _buildList()),
-                        const Divider(height: 1),
-                        // 년/월 선택과 추가 버튼을 화면 하단에 함께 배치한다.
-                        SafeArea(
-                          top: false,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: _MonthSelector(
-                                    month: _month,
-                                    yearView: _yearView,
-                                    onPrev: () => _step(-1),
-                                    onNext: () => _step(1),
-                                    onPickDate: _pickMonth,
-                                  ),
-                                ),
-                                FloatingActionButton.small(
-                                  onPressed: _openAddForm,
-                                  child: const Icon(Icons.add),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -776,8 +795,8 @@ class _DateHeader extends StatelessWidget {
 }
 
 /// 이전/다음 화살표와 기간 표시(`yyyy년 M월`, 올해 보기면 `yyyy년`).
-/// 가운데 라벨을 누르면 달력이 떠서 특정 날짜의 달로 바로 이동한다.
-/// "올해 보기" 토글은 AppBar의 보기 옵션 메뉴에 있다.
+/// AppBar 가운데(장부선택과 메뉴 사이)에 놓여, 라벨을 누르면 달력이 떠서
+/// 특정 날짜의 달로 바로 이동한다. "올해 보기" 토글은 메뉴에 있다.
 class _MonthSelector extends StatelessWidget {
   const _MonthSelector({
     required this.month,
@@ -797,41 +816,42 @@ class _MonthSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final label =
         yearView ? '${month.year}년' : '${month.year}년 ${month.month}월';
-    // 탭 영역(≥44dp)은 유지하되 화살표·라벨을 슬림하게 해 상단 높이를 줄인다.
-    const compact = BoxConstraints(minWidth: 44, minHeight: 44);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            onPressed: onPrev,
-            icon: const Icon(Icons.chevron_left),
-            visualDensity: VisualDensity.compact,
-            constraints: compact,
-            padding: EdgeInsets.zero,
-          ),
-          InkWell(
+    // AppBar 안에 들어가므로 화살표 폭을 좁혀(36dp) 장부선택·메뉴와 함께 들어가게 한다.
+    const compact = BoxConstraints(minWidth: 36, minHeight: 44);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          onPressed: onPrev,
+          icon: const Icon(Icons.chevron_left),
+          visualDensity: VisualDensity.compact,
+          constraints: compact,
+          padding: EdgeInsets.zero,
+        ),
+        Flexible(
+          child: InkWell(
             onTap: onPickDate,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
               child: Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
             ),
           ),
-          IconButton(
-            onPressed: onNext,
-            icon: const Icon(Icons.chevron_right),
-            visualDensity: VisualDensity.compact,
-            constraints: compact,
-            padding: EdgeInsets.zero,
-          ),
-        ],
-      ),
+        ),
+        IconButton(
+          onPressed: onNext,
+          icon: const Icon(Icons.chevron_right),
+          visualDensity: VisualDensity.compact,
+          constraints: compact,
+          padding: EdgeInsets.zero,
+        ),
+      ],
     );
   }
 }
