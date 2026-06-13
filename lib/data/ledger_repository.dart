@@ -168,6 +168,20 @@ class LedgerRepository {
     return true;
   }
 
+  /// 모든 장부·거래·카테고리·설정을 영구 삭제하고 빈 기본 장부 하나만 남긴다.
+  ///
+  /// money_data 루트 아래의 모든 내용(ledgers.json·settings.json·ledgers/)을
+  /// 지운 뒤 [ensureInitialized]로 빈 기본 장부를 새로 만든다.
+  /// 되돌릴 수 없다.
+  Future<void> resetAll() async {
+    if (await paths.root.exists()) {
+      await for (final entity in paths.root.list()) {
+        await entity.delete(recursive: true);
+      }
+    }
+    await ensureInitialized();
+  }
+
   /// 활성 장부 id. settings.json에 없거나 유효하지 않으면 첫 장부 id로 대체한다.
   Future<String> activeId() async {
     final file = paths.settingsFile;

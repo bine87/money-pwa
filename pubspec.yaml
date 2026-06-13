@@ -37,6 +37,12 @@ dependencies:
   path_provider: ^2.1.5
   archive: ^4.0.9
   file_picker: ^11.0.2
+  # Google Drive 백업 연동(선택 기능). Windows/Linux까지 한 인터페이스로 OAuth를
+  # 처리하려면 이 커뮤니티 패키지가 불가피하다(모바일/웹/macOS는 내부적으로 공식
+  # google_sign_in v7 사용). 공식 단일 패키지는 데스크톱을 커버하지 못한다.
+  google_sign_in_all_platforms: ^2.0.3
+  # Drive REST 직접 호출 + 인증 http.Client 타입(googleapis 패키지 없이 수동 구현).
+  http: ^1.2.2
 
 dev_dependencies:
   flutter_test:

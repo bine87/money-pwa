@@ -4,6 +4,7 @@ import '../format.dart';
 import '../data/app_paths.dart';
 import '../data/backup_service.dart';
 import '../data/category_repository.dart';
+import '../data/google_drive_service.dart';
 import '../data/ledger_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
@@ -26,12 +27,14 @@ class HomeScreen extends StatefulWidget {
     required this.paths,
     required this.ledgers,
     required this.backup,
+    required this.drive,
   });
 
   /// money_data 루트 경로(장부에 묶이지 않은 base). 장부별 repo를 만들 때 쓴다.
   final AppPaths paths;
   final LedgerRepository ledgers;
   final BackupService backup;
+  final GoogleDriveService drive;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -289,7 +292,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final restored = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => BackupScreen(service: widget.backup),
+        builder: (_) => BackupScreen(
+          service: widget.backup,
+          drive: widget.drive,
+        ),
       ),
     );
     if (restored == true) await _initLedgers();
@@ -301,7 +307,8 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => LedgerScreen(ledgers: widget.ledgers),
+        builder: (_) =>
+            LedgerScreen(ledgers: widget.ledgers),
       ),
     );
     await _initLedgers();

@@ -54,6 +54,27 @@ Future<String?> showPasswordPrompt(
   );
 }
 
+/// 정해진 단어([confirmWord], 기본 "삭제")를 그대로 입력해야만 확정되는
+/// 위험 작업 확인 다이얼로그. 입력이 정확히 일치할 때만 확정 버튼이 활성화된다.
+/// 확정=`true`, 취소/닫기=`null`.
+Future<bool?> showTypeToConfirmPrompt(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmWord = '삭제',
+  String confirmLabel = '삭제',
+}) {
+  return showDialog<bool>(
+    context: context,
+    builder: (_) => _TypeToConfirmDialog(
+      title: title,
+      message: message,
+      confirmWord: confirmWord,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
 /// 새 장부(이름 + 선택적 비밀번호) 입력 다이얼로그. `null`=취소.
 Future<({String name, String password})?> showNewLedgerPrompt(
   BuildContext context,
@@ -184,6 +205,75 @@ class _PasswordPromptDialogState extends State<_PasswordPromptDialog> {
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _controller.text),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}
+
+class _TypeToConfirmDialog extends StatefulWidget {
+  const _TypeToConfirmDialog({
+    required this.title,
+    required this.message,
+    required this.confirmWord,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final String message;
+  final String confirmWord;
+  final String confirmLabel;
+
+  @override
+  State<_TypeToConfirmDialog> createState() => _TypeToConfirmDialogState();
+}
+
+class _TypeToConfirmDialogState extends State<_TypeToConfirmDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  /// 입력이 확인 단어와 정확히 일치하면 true(앞뒤 공백은 무시).
+  bool get _matches => _controller.text.trim() == widget.confirmWord;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.message),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) {
+              if (_matches) Navigator.pop(context, true);
+            },
+            decoration: InputDecoration(
+              labelText: '"${widget.confirmWord}"를 입력하세요',
+              hintText: widget.confirmWord,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: _matches ? () => Navigator.pop(context, true) : null,
           child: Text(widget.confirmLabel),
         ),
       ],

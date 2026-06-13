@@ -112,6 +112,26 @@ class _LedgerScreenState extends State<LedgerScreen> {
     await _load();
   }
 
+  /// 모든 장부·거래·카테고리를 지우고 빈 기본 장부 하나만 남긴다.
+  /// 되돌릴 수 없으므로 실행 전에 확인 팝업을 띄운다.
+  Future<void> _resetAllData() async {
+    final confirmed = await showTypeToConfirmPrompt(
+      context,
+      title: '전체 데이터를 초기화할까요?',
+      message: '모든 장부와 그 안의 거래·카테고리가 전부 삭제되고\n'
+          '빈 기본 가계부 하나만 남습니다.\n'
+          '이 작업은 되돌릴 수 없습니다.\n\n'
+          '계속하려면 아래에 "삭제"를 입력하세요.',
+      confirmWord: '삭제',
+      confirmLabel: '전체 삭제',
+    );
+    if (confirmed != true) return;
+    setState(() => _loading = true);
+    await widget.ledgers.resetAll();
+    await _load();
+    _toast('전체 데이터가 초기화되었습니다.');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -160,6 +180,28 @@ class _LedgerScreenState extends State<LedgerScreen> {
                           ],
                         ),
                       ),
+                    const Divider(height: 32),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: OutlinedButton.icon(
+                        onPressed: _resetAllData,
+                        icon: const Icon(Icons.delete_forever_outlined),
+                        label: const Text('전체 데이터 초기화'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red,
+                          side: const BorderSide(color: Colors.red),
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Text(
+                        '모든 장부와 거래·카테고리를 삭제하고 빈 기본 가계부만 남깁니다. '
+                        '되돌릴 수 없습니다.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ),
                   ],
                 ),
               ),

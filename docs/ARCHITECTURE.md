@@ -14,7 +14,12 @@
 - **Flutter** (Material 3), Dart SDK `^3.12.1`
 - 의존성: `path_provider`(앱 문서 디렉토리 경로), `cupertino_icons`,
   `archive`(백업 zip 압축/해제 — 순수 Dart, 네이티브 의존 없음),
-  `file_picker`(백업 zip 저장/선택). dev: `flutter_lints`
+  `file_picker`(백업 zip 저장/선택),
+  `google_sign_in_all_platforms`(Drive 백업용 OAuth — Windows/Linux까지 단일
+  인터페이스로 커버하려 불가피한 커뮤니티 패키지. 모바일/웹/macOS는 내부적으로
+  공식 google_sign_in v7 사용),
+  `http`(Drive REST v3 직접 호출 + 인증 http.Client 타입 — `googleapis` 미사용).
+  dev: `flutter_lints`
 - CSV 파싱/직렬화, 천단위 포맷은 **외부 패키지 없이 수동 구현**(`intl`·csv 패키지 미사용)
 
 ## 디렉토리 구조 (`lib/`)
@@ -35,15 +40,16 @@ lib/
 │   ├── ledger_repository.dart        LedgerRepository: ledgers.json load/save/add(password)/rename/delete/reorder/verify, 활성 장부(settings.json), 옛 레이아웃 마이그레이션(ensureInitialized)
 │   ├── category_repository.dart      CategoryRepository: categories.json load/save/loadByType (트리순 정렬)
 │   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil/loadRange(검색용 구간 조회)
-│   └── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
+│   ├── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
+│   ├── google_drive_config.dart      GoogleDriveConfig: Drive 백업용 OAuth 설정(플랫폼별 clientId/secret, drive.file 스코프, 백업 폴더명). 콘솔 값으로 채움
+│   └── google_drive_service.dart     GoogleDriveService: 로그인(google_sign_in_all_platforms) + Drive REST 직접 호출로 백업 zip 업로드/목록/다운로드(폴더 "Money 백업")
 └── screens/                          화면 위젯
     ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 잠긴 장부면 잠금 화면. 검색/카테고리 관리/백업 진입
     ├── search_screen.dart            검색: 활성 장부에서 항목·금액(범위)·메모를 AND/OR로, 기간(이번달/최근1년/전체) 안에서 찾아 목록 표시(탭→수정)
     ├── ledger_screen.dart            장부 관리: 추가·이름수정·삭제(마지막 한 개 보호, 잠긴 장부는 비번 확인). promptNewLedger 공용 다이얼로그(이름+비번)
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
-    └── backup_screen.dart            백업: file_picker로 저장 위치 선택(Google Drive 폴더 등)해 zip 내보내기 /
-                                       불러오기: zip 골라 복원. 복원 시 pop(true) → 홈 재초기화(_initLedgers)
+    └── backup_screen.dart            백업: ① 로컬 zip(file_picker로 저장 위치 선택/zip 골라 복원, 폴백) ② Google Drive 직접 연동(로그인→Drive에 백업/Drive에서 불러오기). 복원 시 pop(true) → 홈 재초기화(_initLedgers)
 ```
 > `widgets/` 디렉토리는 계획상 존재하나 아직 없음. 재사용 위젯은 현재 각 화면 파일 내 private 위젯
 > (`_MonthSelector`, `_SummaryBar`, `_DateHeader`, `_TransactionTile`, `_DateField`, `_CategoryField`, `_CategoryPicker`)으로 둔다.
@@ -106,6 +112,13 @@ money_data/
   암호화한다(비우면 평문). 복원 시 `restoreFromBytes`는 data를 비우기 **전에** 모든 항목을
   메모리로 복호화 검증하므로, 비밀번호가 틀리면 현재 데이터를 건드리지 않고
   `FormatException`을 던진다(화면은 비밀번호 재입력으로 분기).
+- **백업 전송 경로(2가지, 사용자가 선택)**: ① **로컬 zip** — file_picker로 저장 위치 선택/zip
+  선택 복원(폴백·오프라인). ② **Google Drive 직접 연동** — OAuth(`drive.file`, 비제한 스코프)로
+  로그인 후 내 드라이브의 **보이는 폴더 "Money 백업"**에 zip을 직접 업로드/목록/다운로드한다.
+  zip 묶기·복원·안전백업·암호화 로직은 둘이 공유하고(`BackupService`), 클라우드 전송만
+  `GoogleDriveService`가 `http`로 Drive REST를 직접 호출해 처리한다(`googleapis` 미사용).
+  OAuth 클라이언트 값은 `google_drive_config.dart`에 플랫폼별로 채운다(콘솔 준비 절차는
+  `docs/plan/googleDriveAuth.md`). 본 데이터 저장은 그대로 로컬이며 Drive는 백업 전용 예외.
 - **CSV 컬럼**: `id,date,type,amount,categoryId,memo,item`
   (`item`은 후속 컬럼 — 옛 6컬럼 파일은 `item`을 빈 값으로 읽어 하위호환)
 - **거래 id**: `yyyyMMdd-NNN` (같은 날짜 안에서 001부터 순번). 저장소가 생성
