@@ -42,8 +42,11 @@ class _BackupScreenState extends State<BackupScreen> {
   @override
   void initState() {
     super.initState();
-    // 저장된 토큰이 있으면 조용히 로그인 상태를 복구한다(설정이 채워진 경우만).
-    if (GoogleDriveConfig.isConfigured) _trySilentSignIn();
+    // 저장된 토큰이 있으면 조용히 로그인 상태를 복구한다(연동이 켜지고 설정이
+    // 채워진 경우만).
+    if (GoogleDriveConfig.enabled && GoogleDriveConfig.isConfigured) {
+      _trySilentSignIn();
+    }
   }
 
   void _toast(String message) {
@@ -330,8 +333,10 @@ class _BackupScreenState extends State<BackupScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _buildDriveSection(),
-              const Divider(height: 32),
+              if (GoogleDriveConfig.enabled) ...[
+                _buildDriveSection(),
+                const Divider(height: 32),
+              ],
               const ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('로컬 파일로 백업 / 복원'),

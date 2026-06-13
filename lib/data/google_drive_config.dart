@@ -19,6 +19,13 @@ import 'package:flutter/foundation.dart';
 class GoogleDriveConfig {
   GoogleDriveConfig._();
 
+  /// Drive 연동 UI를 켤지 여부(마스터 스위치).
+  ///
+  /// 개인용이라 플랫폼별 OAuth 설정(콘솔 클라이언트·SHA-1 등)을 마치기 전까지는
+  /// 백업 화면에서 Drive 섹션을 통째로 숨긴다(로컬 zip 백업/복원은 그대로 동작).
+  /// 설정을 끝낸 뒤 `true`로 바꾸면 다시 나타난다.
+  static const enabled = false;
+
   /// 공통 스코프 — 앱이 만든 파일만 접근하는 비제한 스코프.
   static const scopes = ['https://www.googleapis.com/auth/drive.file'];
 

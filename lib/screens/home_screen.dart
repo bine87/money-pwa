@@ -680,16 +680,9 @@ class _MonthSelector extends StatelessWidget {
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.calendar_today_outlined, size: 18),
-                    ],
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
               ),
