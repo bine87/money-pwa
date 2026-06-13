@@ -44,6 +44,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   bool _searching = false;
 
+  /// 검색 옵션 패널을 펼쳤는지. 검색에 결과가 있으면 접어 결과 영역을 넓히고,
+  /// 결과가 없으면 자동으로 펼쳐 조건을 다시 손보게 한다.
+  bool _optionsExpanded = true;
+
   /// 검색을 한 번이라도 실행했는지(첫 진입 안내와 "결과 없음"을 구분).
   bool _searched = false;
   List<Transaction> _results = [];
@@ -183,6 +187,8 @@ class _SearchScreenState extends State<SearchScreen> {
       _results = matched;
       _searched = true;
       _searching = false;
+      // 결과가 있으면 옵션을 접어 결과를 넓게 보여주고, 없으면 펼쳐 둔다.
+      _optionsExpanded = matched.isEmpty;
     });
   }
 
@@ -210,7 +216,7 @@ class _SearchScreenState extends State<SearchScreen> {
           constraints: const BoxConstraints(maxWidth: 600),
           child: Column(
             children: [
-              _buildForm(),
+              _buildOptionsPanel(),
               const Divider(height: 1),
               Expanded(child: _buildResults()),
             ],
@@ -218,6 +224,76 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     );
+  }
+
+  /// 접을 수 있는 검색 옵션 패널. 헤더를 탭하면 펼침/접힘을 토글한다.
+  Widget _buildOptionsPanel() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _optionsExpanded = !_optionsExpanded),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            child: Row(
+              children: [
+                const Icon(Icons.tune, size: 20),
+                const SizedBox(width: 8),
+                const Text(
+                  '검색 옵션',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(width: 12),
+                if (!_optionsExpanded)
+                  Expanded(
+                    child: Text(
+                      _summary(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                Icon(_optionsExpanded ? Icons.expand_less : Icons.expand_more),
+              ],
+            ),
+          ),
+        ),
+        AnimatedCrossFade(
+          duration: const Duration(milliseconds: 200),
+          crossFadeState: _optionsExpanded
+              ? CrossFadeState.showFirst
+              : CrossFadeState.showSecond,
+          firstChild: _buildForm(),
+          secondChild: const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+
+  /// 접힌 헤더에 보여줄 현재 조건 요약(기간 + 결합 + 사용 중인 필드).
+  String _summary() {
+    const periodLabel = {
+      SearchPeriod.thisMonth: '이번달',
+      SearchPeriod.lastYear: '최근 1년',
+      SearchPeriod.all: '전체',
+    };
+    final parts = <String>[periodLabel[_period]!];
+    final item = _itemController.text.trim();
+    if (item.isNotEmpty) parts.add('항목 "$item"');
+    if (_selectedCategoryIds.isNotEmpty) {
+      parts.add('카테고리 ${_selectedCategoryIds.length}개');
+    }
+    if (_minController.text.trim().isNotEmpty ||
+        _maxController.text.trim().isNotEmpty) {
+      parts.add('금액');
+    }
+    if (_memoController.text.trim().isNotEmpty) parts.add('메모');
+    final combineLabel = _combine == SearchCombine.and ? 'AND' : 'OR';
+    return parts.length == 1
+        ? parts.first
+        : '${parts.join(' · ')} ($combineLabel)';
   }
 
   Widget _buildForm() {
