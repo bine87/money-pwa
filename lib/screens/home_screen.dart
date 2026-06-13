@@ -75,6 +75,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// true면 거래 목록 대신 잠금 화면을 보여준다.
   bool _locked = false;
 
+  /// true면 한 달이 아니라 표시 중인 연도 전체를 한 목록으로 본다.
+  /// 화살표는 연 단위로 이동하고, 요약/잔액도 그 해 전체 기준이 된다.
+  bool _yearView = false;
+
   @override
   void initState() {
     super.initState();
@@ -202,17 +206,20 @@ class _HomeScreenState extends State<HomeScreen> {
       _categoryById = {for (final c in categories) c.id: c};
       _yearTransactions = transactions;
       _priorYearsBalance = priorBalance;
-      _balance = priorBalance + _sumThroughMonth(transactions, _month.month);
+      _balance = priorBalance + _sumThroughMonth(transactions, _balanceMonth);
       _loading = false;
     });
   }
 
-  /// 표시 중인 달이 바뀌었을 때 잔액만 다시 계산한다.
+  /// 잔액을 계산할 기준 달. 올해 보기에서는 12월(연말)까지 누적한다.
+  int get _balanceMonth => _yearView ? 12 : _month.month;
+
+  /// 표시 중인 달(또는 연도)이 바뀌었을 때 잔액만 다시 계산한다.
   /// 같은 연도 안에서는 디스크 접근 없이 캐시된 값으로 즉시 계산한다.
   void _refreshBalance() {
     setState(() {
       _balance =
-          _priorYearsBalance + _sumThroughMonth(_yearTransactions, _month.month);
+          _priorYearsBalance + _sumThroughMonth(_yearTransactions, _balanceMonth);
     });
   }
 
@@ -397,8 +404,16 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.ledgers.reorder(_ledgers.map((l) => l.id).toList());
   }
 
-  void _changeMonth(int delta) {
-    _goToMonth(DateTime(_month.year, _month.month + delta));
+  /// 이전/다음 버튼: 월 보기면 한 달씩, 올해 보기면 한 해씩 이동한다.
+  void _step(int delta) {
+    _goToMonth(DateTime(_month.year + (_yearView ? delta : 0),
+        _month.month + (_yearView ? 0 : delta)));
+  }
+
+  /// 올해 보기 토글. 잔액 기준 달(월 ↔ 연말)이 바뀌므로 잔액을 다시 계산한다.
+  void _toggleYearView(bool value) {
+    setState(() => _yearView = value);
+    _refreshBalance();
   }
 
   /// 표시 중인 달을 [target]의 연·월로 옮긴다(day는 무시).
@@ -426,13 +441,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (picked != null) _goToMonth(picked);
   }
 
-  /// 현재 달에 속하는 거래만 최신 날짜순으로 추려낸다.
-  List<Transaction> get _monthTransactions {
-    final list = _yearTransactions
-        .where(
-          (t) => t.date.year == _month.year && t.date.month == _month.month,
-        )
-        .toList();
+  /// 화면에 보여줄 거래를 최신 날짜순으로 추려낸다.
+  /// 올해 보기면 그 해 전체, 아니면 현재 달만.
+  List<Transaction> get _visibleTransactions {
+    final list = _yearView
+        ? List<Transaction>.of(_yearTransactions)
+        : _yearTransactions
+            .where(
+              (t) => t.date.year == _month.year && t.date.month == _month.month,
+            )
+            .toList();
     list.sort((a, b) {
       final byDate = b.date.compareTo(a.date);
       return byDate != 0 ? byDate : b.id.compareTo(a.id);
@@ -509,12 +527,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         _MonthSelector(
                           month: _month,
-                          onPrev: () => _changeMonth(-1),
-                          onNext: () => _changeMonth(1),
+                          yearView: _yearView,
+                          onPrev: () => _step(-1),
+                          onNext: () => _step(1),
                           onPickDate: _pickMonth,
+                          onToggleYearView: _toggleYearView,
                         ),
                         _SummaryBar(
-                          transactions: _monthTransactions,
+                          transactions: _visibleTransactions,
                           balance: _balance,
                         ),
                         const Divider(height: 1),
@@ -556,10 +576,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildList() {
-    final transactions = _monthTransactions;
+    final transactions = _visibleTransactions;
     if (transactions.isEmpty) {
-      return const Center(
-        child: Text('이 달의 거래가 없습니다.', style: TextStyle(color: Colors.grey)),
+      return Center(
+        child: Text(_yearView ? '올해 거래가 없습니다.' : '이 달의 거래가 없습니다.',
+            style: const TextStyle(color: Colors.grey)),
       );
     }
     // 날짜별로 묶는다. _monthTransactions가 이미 최신 날짜순이라 순서대로 그룹이 쌓인다.
@@ -620,48 +641,83 @@ class _DateHeader extends StatelessWidget {
   }
 }
 
-/// 이전/다음 화살표와 `yyyy년 M월` 표시.
-/// 가운데 라벨을 누르면 달력이 떠서 특정 날짜의 달로 바로 이동한다.
+/// 이전/다음 화살표와 기간 표시(`yyyy년 M월`, 올해 보기면 `yyyy년`).
+/// 가운데 라벨을 누르면 달력이 떠서 특정 날짜의 달로 바로 이동하고,
+/// "올해 보기" 체크박스로 한 해 전체를 한 목록으로 볼 수 있다.
 class _MonthSelector extends StatelessWidget {
   const _MonthSelector({
     required this.month,
+    required this.yearView,
     required this.onPrev,
     required this.onNext,
     required this.onPickDate,
+    required this.onToggleYearView,
   });
 
   final DateTime month;
+  final bool yearView;
   final VoidCallback onPrev;
   final VoidCallback onNext;
   final VoidCallback onPickDate;
+  final ValueChanged<bool> onToggleYearView;
 
   @override
   Widget build(BuildContext context) {
+    final label =
+        yearView ? '${month.year}년' : '${month.year}년 ${month.month}월';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Column(
         children: [
-          IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                  onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
+              InkWell(
+                onTap: onPickDate,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.calendar_today_outlined, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                  onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+            ],
+          ),
+          // 한 해 전체를 한 목록으로 보는 토글.
           InkWell(
-            onTap: onPickDate,
+            onTap: () => onToggleYearView(!yearView),
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    '${month.year}년 ${month.month}월',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Checkbox(
+                    value: yearView,
+                    onChanged: (v) => onToggleYearView(v ?? false),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.calendar_today_outlined, size: 18),
+                  const Text('올해 보기'),
                 ],
               ),
             ),
           ),
-          IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
         ],
       ),
     );
