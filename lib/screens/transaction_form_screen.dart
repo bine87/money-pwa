@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../format.dart';
+import '../data/recent_category_store.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
@@ -44,11 +45,20 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   Category? _category;
   bool _saving = false;
 
+  late final RecentCategoryStore _recentStore;
+
+  /// 구분별 최근 사용 카테고리 id. 추가 모드에서 기본 선택을 채우는 데 쓴다.
+  Map<String, String> _recentByType = {};
+
+  /// 사용자가 직접 카테고리를 고른 적이 있으면, 뒤늦게 도착한 최근값으로 덮지 않는다.
+  bool _categoryTouched = false;
+
   bool get _isEdit => widget.existing != null;
 
   @override
   void initState() {
     super.initState();
+    _recentStore = RecentCategoryStore(widget.transactions.paths);
     final existing = widget.existing;
     if (existing != null) {
       _date = existing.date;
@@ -59,6 +69,30 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       _applyCategoryId(existing.categoryId);
     }
     _ensureSelection();
+    // 추가 모드: 최근 사용한 카테고리를 비동기로 불러와 기본 선택에 반영한다.
+    if (!_isEdit) _loadRecent();
+  }
+
+  /// 최근 카테고리 기록을 읽어, 사용자가 아직 직접 고르지 않았다면 반영한다.
+  Future<void> _loadRecent() async {
+    final map = await _recentStore.load();
+    if (!mounted || _categoryTouched) return;
+    setState(() {
+      _recentByType = map;
+      _preferRecent();
+    });
+  }
+
+  /// 현재 구분의 최근 사용 카테고리가 선택 가능하면 그것으로 맞춘다.
+  void _preferRecent() {
+    final id = _recentByType[_type];
+    if (id == null) return;
+    for (final c in _selectable) {
+      if (c.id == id) {
+        _category = c;
+        return;
+      }
+    }
   }
 
   @override
@@ -124,6 +158,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       _type = type;
       _category = null;
       _ensureSelection();
+      _preferRecent();
     });
   }
 
@@ -136,7 +171,12 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
         childrenOf: _childrenOf,
       ),
     );
-    if (picked != null && mounted) setState(() => _category = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _category = picked;
+        _categoryTouched = true;
+      });
+    }
   }
 
   Future<void> _pickDate() async {
@@ -159,6 +199,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     final amount = parseAmount(_amountController.text)!;
     final memo = _memoController.text.trim();
     final existing = widget.existing;
+
+    // 다음 거래 추가 때 기본 선택으로 쓰도록 최근 카테고리를 기록한다(로컬 전용).
+    await _recentStore.save(_type, categoryId);
 
     if (existing == null) {
       // 추가: id는 저장소가 날짜 기준으로 생성한다.
@@ -271,6 +314,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _itemController,
+                  // 추가 모드에선 바로 입력할 수 있게 항목 칸에 포커스를 둔다.
+                  autofocus: !_isEdit,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: '항목',

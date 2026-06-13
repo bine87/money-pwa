@@ -66,6 +66,11 @@ class AppPaths {
 
   File get settingsFile => File('${root.path}/settings.json');
 
+  /// 최근 사용한 카테고리 기록 파일(로컬 전용).
+  /// money_data 바깥에 둬서 백업·데이터 초기화에 포함되지 않는다.
+  File get recentCategoryFile =>
+      File('${root.parent.path}/money_recent_category.json');
+
   Directory get transactionsDir => Directory('${dataDir.path}/transactions');
 
   File get categoriesFile => File('${dataDir.path}/categories.json');
