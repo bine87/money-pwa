@@ -46,3 +46,7 @@ app.*.map.json
 
 # Claude Code local artifacts
 .claude/
+
+# 홈마스터 이관 원본(.mdb, 민감 금융데이터) 및 작업용 staging — 커밋 금지
+/docs/backup26-06-08/
+/.import_src/
