@@ -19,6 +19,29 @@ String formatThousands(int value) {
 String formatAmount(int value, {String sign = ''}) =>
     '$sign${formatThousands(value)}원';
 
+/// 차트 막대 라벨처럼 좁은 공간에 쓰는 축약 금액. 만/억 단위로 줄인다.
+/// 예) 0 → "", 1234 → "1,234", 123000 → "12.3만", 150000000 → "1.5억"
+/// 끝자리가 딱 떨어지면 소수점을 생략한다(20000 → "2만").
+String formatCompactAmount(int value) {
+  final a = value.abs();
+  if (a == 0) return '';
+  final String body;
+  if (a >= 100000000) {
+    body = '${_trim(a / 100000000)}억';
+  } else if (a >= 10000) {
+    body = '${_trim(a / 10000)}만';
+  } else {
+    body = formatThousands(a);
+  }
+  return value < 0 ? '-$body' : body;
+}
+
+/// 소수 첫째 자리까지 두되, 정수면 소수점을 떼어 짧게 만든다.
+String _trim(double v) {
+  final s = v.toStringAsFixed(1);
+  return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+}
+
 /// 콤마가 섞인 금액 입력 문자열을 정수로 되돌린다. 숫자가 없으면 null.
 /// 예) "1,234" → 1234, "" / "abc" → null
 int? parseAmount(String text) {

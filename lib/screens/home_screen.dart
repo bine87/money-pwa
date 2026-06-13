@@ -10,6 +10,7 @@ import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/ledger.dart';
 import '../models/transaction.dart';
+import 'analysis_screen.dart';
 import 'backup_screen.dart';
 import 'category_screen.dart';
 import 'dialogs.dart';
@@ -293,6 +294,19 @@ class _HomeScreenState extends State<HomeScreen> {
     await _load();
   }
 
+  /// 분석 화면을 연다(활성 장부 한정, 읽기 전용이라 돌아와도 새로고침 불필요).
+  Future<void> _openAnalysis() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AnalysisScreen(
+          transactions: _txnRepo,
+          categories: _categories,
+        ),
+      ),
+    );
+  }
+
   /// 백업/불러오기 화면을 열고, 복원됐으면(=pop(true)) 전체를 다시 초기화한다.
   /// 복원으로 장부 구성·활성 장부가 통째로 바뀔 수 있으므로 _initLedgers로 재구성한다.
   Future<void> _openBackup() async {
@@ -502,13 +516,27 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.more_vert),
             enabled: !(_loading || _locked),
             onSelected: (value) {
-              if (value == 'year') _toggleYearView(!_yearView);
+              if (value == 'year') {
+                _toggleYearView(!_yearView);
+              } else if (value == 'analysis') {
+                _openAnalysis();
+              }
             },
             itemBuilder: (context) => [
               CheckedPopupMenuItem<String>(
                 value: 'year',
                 checked: _yearView,
                 child: const Text('올해 보기'),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem<String>(
+                value: 'analysis',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(Icons.bar_chart_outlined),
+                  title: Text('분석'),
+                ),
               ),
             ],
           ),
