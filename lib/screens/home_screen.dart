@@ -879,7 +879,6 @@ class _TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final income = transaction.isIncome;
     final color = income ? Colors.teal : Colors.red;
-    final sign = income ? '+' : '-';
     final item = transaction.item.trim();
     // 항목이 비어 있는 옛 거래는 카테고리를 본문으로 둔다.
     final title = item.isEmpty ? categoryName : item;
@@ -920,7 +919,7 @@ class _TransactionTile extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              formatAmount(transaction.amount, sign: sign),
+              formatAmount(transaction.amount),
               style: TextStyle(
                 color: color,
                 fontWeight: FontWeight.bold,
