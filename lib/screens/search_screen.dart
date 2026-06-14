@@ -19,6 +19,8 @@ class SearchScreen extends StatefulWidget {
     required this.categories,
     required this.transactions,
     required this.categoryLabel,
+    this.initialTags,
+    this.initialPeriod,
   });
 
   /// 거래 추가/수정 화면에 넘길 전체 카테고리.
@@ -27,6 +29,13 @@ class SearchScreen extends StatefulWidget {
 
   /// categoryId → 표시용 한글 라벨(소분류면 "대분류 · 소분류").
   final String Function(String categoryId) categoryLabel;
+
+  /// 진입 시 미리 선택해 둘 태그(홈의 "청구" 단축 진입 등). 주어지면 화면이 뜨자마자
+  /// 그 태그로 자동 검색한다.
+  final Set<String>? initialTags;
+
+  /// 진입 시 기본 기간. 주어지지 않으면 기존 기본값(최근 1년)을 쓴다.
+  final SearchPeriod? initialPeriod;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -49,7 +58,7 @@ class _SearchScreenState extends State<SearchScreen> {
   List<String> _favoriteTags = [];
 
   SearchCombine _combine = SearchCombine.and;
-  SearchPeriod _period = SearchPeriod.lastYear;
+  late SearchPeriod _period = widget.initialPeriod ?? SearchPeriod.lastYear;
 
   bool _searching = false;
 
@@ -70,9 +79,17 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    final initialTags = widget.initialTags;
+    if (initialTags != null) _selectedTags.addAll(initialTags);
     _tagRepo.load().then((tags) {
       if (mounted) setState(() => _favoriteTags = tags);
     });
+    // 태그를 미리 받고 들어왔으면(홈 "청구" 단축) 화면이 뜨자마자 자동 검색한다.
+    if (initialTags != null && initialTags.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _runSearch();
+      });
+    }
   }
 
   @override
@@ -301,6 +318,7 @@ class _SearchScreenState extends State<SearchScreen> {
     const periodLabel = {
       SearchPeriod.thisMonth: '이번달',
       SearchPeriod.lastYear: '최근 1년',
+      SearchPeriod.recentTwoYears: '최근 2년',
       SearchPeriod.all: '전체',
     };
     final parts = <String>[periodLabel[_period]!];
@@ -378,9 +396,12 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           const SizedBox(height: 12),
           SegmentedButton<SearchPeriod>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: SearchPeriod.thisMonth, label: Text('이번달')),
               ButtonSegment(value: SearchPeriod.lastYear, label: Text('최근 1년')),
+              ButtonSegment(
+                  value: SearchPeriod.recentTwoYears, label: Text('최근 2년')),
               ButtonSegment(value: SearchPeriod.all, label: Text('전체')),
             ],
             selected: {_period},

@@ -11,9 +11,11 @@ import '../data/prefs_store.dart';
 import '../data/sms_bridge.dart';
 import '../data/sms_config_repository.dart';
 import '../data/sms_ingest_service.dart';
+import '../data/tag_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/ledger.dart';
+import '../models/search_query.dart';
 import '../models/transaction.dart';
 import 'analysis_screen.dart';
 import 'backup_screen.dart';
@@ -54,6 +56,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 활성 장부에 묶인 저장소. 장부를 전환하면 다시 만든다.
   late CategoryRepository _categoryRepo;
   late TransactionRepository _txnRepo;
+
+  /// 활성 장부의 즐겨찾기 태그 저장소("청구" 단축 시트에 쓴다).
+  late TagRepository _tagRepo;
 
   /// 현재 보고 있는 달(연·월만 의미가 있고 day는 1로 고정).
   late DateTime _month;
@@ -196,6 +201,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await lp.ensureDirectories();
     _categoryRepo = CategoryRepository(lp);
     _txnRepo = TransactionRepository(lp);
+    _tagRepo = TagRepository(lp);
     _activeLedgerId = id;
   }
 
@@ -329,6 +335,74 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           categories: _categories,
           transactions: _txnRepo,
           categoryLabel: _categoryLabel,
+        ),
+      ),
+    );
+    await _load();
+  }
+
+  /// "청구" 단축: 즐겨찾기 태그 시트를 띄우고, 고른 태그로 올해+작년 거래를 검색한다.
+  /// (미수금생활카드 등으로 생활비를 청구할 때 검색 화면을 일일이 거치지 않게 한다.)
+  Future<void> _openTagBilling() async {
+    final tags = await _tagRepo.load();
+    if (!mounted) return;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('태그로 검색',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ),
+            if (tags.isEmpty)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('즐겨찾기 태그가 없습니다.',
+                      style: TextStyle(color: Colors.grey)),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final tag in tags)
+                      ListTile(
+                        leading: const Icon(Icons.label_outline),
+                        title: Text(tag),
+                        onTap: () => Navigator.pop(ctx, tag),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null) return;
+    await _openTagSearch(selected);
+  }
+
+  /// [tag]로 올해+작년 거래를 자동 검색한 결과 화면을 연다.
+  /// 검색 화면에서 거래를 수정·일괄변경했을 수 있으므로 돌아오면 목록을 다시 읽는다.
+  Future<void> _openTagSearch(String tag) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SearchScreen(
+          categories: _categories,
+          transactions: _txnRepo,
+          categoryLabel: _categoryLabel,
+          initialTags: {tag},
+          initialPeriod: SearchPeriod.recentTwoYears,
         ),
       ),
     );
@@ -684,30 +758,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
-      // 오른쪽 아래에 추가 버튼 둘: 왼쪽은 지출, 오른쪽은 수입으로 시작.
-      // 색으로 구분하고, 수입 버튼은 거래 추가 화면을 '수입' 선택 상태로 연다.
+      // 오른쪽 아래 버튼 묶음: 즐겨찾기 태그로 바로 검색하는 "청구"와 지출·수입 추가.
+      // 추가 둘은 색(빨강/녹청)으로 구분하고, 청구는 보조 동작이라 다른 색으로 둔다.
+      // 좁은 화면에서 행이 넘치지 않도록 FittedBox로 폭에 맞춰 함께 줄인다.
       floatingActionButton: showDate
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FloatingActionButton.extended(
-                  heroTag: 'addExpense',
-                  backgroundColor: AppColors.expense,
-                  foregroundColor: Colors.white,
-                  onPressed: () => _openAddForm('expense'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('지출'),
-                ),
-                const SizedBox(width: 12),
-                FloatingActionButton.extended(
-                  heroTag: 'addIncome',
-                  backgroundColor: AppColors.income,
-                  foregroundColor: Colors.white,
-                  onPressed: () => _openAddForm('income'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('수입'),
-                ),
-              ],
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FloatingActionButton.extended(
+                    heroTag: 'tagBilling',
+                    backgroundColor:
+                        Theme.of(context).colorScheme.secondaryContainer,
+                    foregroundColor:
+                        Theme.of(context).colorScheme.onSecondaryContainer,
+                    onPressed: _openTagBilling,
+                    icon: const Icon(Icons.request_quote_outlined),
+                    label: const Text('청구'),
+                  ),
+                  const SizedBox(width: 12),
+                  FloatingActionButton.extended(
+                    heroTag: 'addExpense',
+                    backgroundColor: AppColors.expense,
+                    foregroundColor: Colors.white,
+                    onPressed: () => _openAddForm('expense'),
+                    icon: const Icon(Icons.add),
+                    label: const Text('지출'),
+                  ),
+                  const SizedBox(width: 12),
+                  FloatingActionButton.extended(
+                    heroTag: 'addIncome',
+                    backgroundColor: AppColors.income,
+                    foregroundColor: Colors.white,
+                    onPressed: () => _openAddForm('income'),
+                    icon: const Icon(Icons.add),
+                    label: const Text('수입'),
+                  ),
+                ],
+              ),
             )
           : null,
       body: _loading
