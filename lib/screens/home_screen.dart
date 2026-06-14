@@ -8,6 +8,9 @@ import '../data/category_repository.dart';
 import '../data/google_drive_service.dart';
 import '../data/ledger_repository.dart';
 import '../data/prefs_store.dart';
+import '../data/sms_bridge.dart';
+import '../data/sms_config_repository.dart';
+import '../data/sms_ingest_service.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/ledger.dart';
@@ -43,7 +46,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 전체 장부 목록(정렬됨)과 현재 활성 장부.
   List<Ledger> _ledgers = [];
   String _activeLedgerId = '';
@@ -89,15 +92,46 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 백업에 포함되지 않는 로컬 전용 UI 설정 저장소.
   late final PrefsStore _prefs = PrefsStore(widget.paths);
 
+  /// 장부별 SMS 자동 등록 설정/네이티브 다리.
+  late final SmsConfigRepository _smsConfig = SmsConfigRepository(widget.paths);
+  final SmsBridge _smsBridge = SmsBridge();
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     // 앱이 새로 시작될 때(=initState)는 마지막 장부가 아니라 맨 위 장부로 연다.
     // (백그라운드→포그라운드 복귀는 initState를 다시 타지 않으므로 영향받지 않는다.)
-    _initLedgers(resetToFirst: true);
+    _initLedgers(resetToFirst: true).then((_) => _ingestSms());
     _loadPrefs();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 포그라운드로 돌아오면 백그라운드에서 쌓인 수신 문자를 처리한다.
+    if (state == AppLifecycleState.resumed) _ingestSms();
+  }
+
+  /// 네이티브 큐에 쌓인 수신 SMS를 파싱해 장부에 등록하고 건수를 안내한다.
+  Future<void> _ingestSms() async {
+    final n = await SmsIngestService(
+      paths: widget.paths,
+      ledgers: widget.ledgers,
+      config: _smsConfig,
+      bridge: _smsBridge,
+    ).processPending();
+    if (!mounted || n <= 0) return;
+    _toast('문자에서 $n건이 자동 등록되었습니다.');
+    // 잠금 상태가 아니고 활성 장부가 붙어 있으면 현재 화면을 새로고침한다.
+    if (!_locked) await _load();
   }
 
   /// 로컬 전용 UI 설정(만원 단위 보기 등)을 읽어 화면에 반영한다.
@@ -349,8 +383,11 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            LedgerScreen(ledgers: widget.ledgers),
+        builder: (_) => LedgerScreen(
+          ledgers: widget.ledgers,
+          smsConfig: _smsConfig,
+          smsBridge: _smsBridge,
+        ),
       ),
     );
     await _initLedgers();

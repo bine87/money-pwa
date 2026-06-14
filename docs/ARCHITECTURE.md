@@ -31,7 +31,8 @@ lib/
 │   ├── transaction.dart              Transaction: CSV 한 행과 1:1, 날짜 파싱/직렬화 포함
 │   ├── category.dart                 Category: categories.json 한 항목과 1:1. parentId로 2단계 트리
 │   ├── ledger.dart                   Ledger: ledgers.json 한 항목과 1:1 (id·name·sortOrder)
-│   └── search_query.dart             SearchQuery: 검색 조건(항목·메모 부분일치/금액 범위, AND·OR, 기간). matches/range
+│   ├── search_query.dart             SearchQuery: 검색 조건(항목·메모 부분일치/금액 범위, AND·OR, 기간). matches/range
+│   └── sms_config.dart               SmsLedgerConfig: 장부별 SMS 자동 등록 설정(enabled·white/black·발신자필터) + accepts() 판정
 ├── data/                             파일 경로 + 저장소(repository) 계층
 │   ├── app_paths.dart                AppPaths: money_data/ 경로 헬퍼. ledgerId로 장부별 데이터 경로(forLedger). root는 항상 money_data
 │   ├── csv.dart                      Csv: RFC4180 encode/decode 유틸 (정적 메서드)
@@ -42,12 +43,18 @@ lib/
 │   ├── transaction_repository.dart   TransactionRepository: 연도별 CSV load/add/update/delete, years/replaceCategory/balanceUntil/loadRange(검색용 구간 조회)
 │   ├── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 │   ├── google_drive_config.dart      GoogleDriveConfig: Drive 백업용 OAuth 설정(플랫폼별 clientId/secret, drive.file 스코프, 백업 폴더명). 콘솔 값으로 채움
-│   └── google_drive_service.dart     GoogleDriveService: 로그인(google_sign_in_all_platforms) + Drive REST 직접 호출로 백업 zip 업로드/목록/다운로드(폴더 "Money 백업")
+│   ├── google_drive_service.dart     GoogleDriveService: 로그인(google_sign_in_all_platforms) + Drive REST 직접 호출로 백업 zip 업로드/목록/다운로드(폴더 "Money 백업")
+│   ├── sms_bridge.dart               SmsBridge: MethodChannel(com.rtics.money/sms) 래퍼. hasPermission/requestPermission/drainPending. Android 외엔 no-op
+│   ├── sms_config_repository.dart    SmsConfigRepository: sms_config.json(장부별 SMS 설정) load/save. root 하위라 백업 포함
+│   └── sms_ingest_service.dart       SmsIngestService: drain→파싱→enabled·필터 통과 장부에 거래 add. 등록 건수 반환
+├── sms/
+│   └── card_sms_parser.dart          CardSmsParser: 카드 승인 SMS→금액(누적 제외)·날짜(MM/DD)·가맹점 추출(순수 함수)
 └── screens/                          화면 위젯
     ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 잠긴 장부면 잠금 화면. 검색/카테고리 관리/백업 진입
     ├── search_screen.dart            검색: 활성 장부에서 항목·금액(범위)·메모를 AND/OR로, 기간(이번달/최근1년/전체) 안에서 찾아 목록 표시(탭→수정)
     ├── ledger_screen.dart            장부 관리: 추가·이름수정·삭제(마지막 한 개 보호, 잠긴 장부는 비번 확인). promptNewLedger 공용 다이얼로그(이름+비번)
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
+    ├── sms_settings_screen.dart      장부별 문자 자동 등록 설정(켬/끔·white/black·발신자필터). Android에서만 ledger_screen에 노출
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
     └── backup_screen.dart            백업: ① 로컬 zip(file_picker로 저장 위치 선택/zip 골라 복원, 폴백) ② Google Drive 직접 연동(로그인→Drive에 백업/Drive에서 불러오기). 복원 시 pop(true) → 홈 재초기화(_initLedgers)
 ```
@@ -125,6 +132,15 @@ money_data/
 - **date**: `yyyy-MM-dd` (날짜 단위, 시각 미사용)
 - **type**: `income` 또는 `expense`
 - **amount**: 정수(원)
+
+## 문자 자동 등록 (Android 전용)
+카드 승인 SMS를 받아 가계부에 자동 등록한다. **iOS/데스크톱에선 전부 비활성**(`Platform.isAndroid` 가드).
+- **네이티브(capture만)**: `AndroidManifest.xml`에 `RECEIVE_SMS` + `SmsReceiver`(SMS_RECEIVED) 등록.
+  `SmsReceiver.kt`가 수신 문자를 SharedPreferences 큐(`money_sms_queue`)에 `{sender,body,ts}`로 쌓는다(앱이 꺼져 있어도 동작).
+  `MainActivity.kt`가 MethodChannel `com.rtics.money/sms`로 `hasPermission`/`requestPermission`/`drainPending`(큐 반환+비움)을 노출. 파싱·등록은 전부 Dart.
+- **처리 시점**: 앱 실행/포그라운드 복귀 시 `HomeScreen`(WidgetsBindingObserver)이 `SmsIngestService.processPending()` 호출 →
+  drain→`CardSmsParser`로 초안화→`enabled`이고 `SmsLedgerConfig.accepts(sender,body)`를 통과하는 **모든** 장부에 `TransactionRepository(forLedger).add`. 등록 건수>0이면 스낵바 안내.
+- **설정**: 장부별 `sms_config.json`(root 하위 → 백업 포함). 거래는 지출·미분류로 등록. drain-후-clear라 처리 중 크래시 시 유실 가능(허용).
 
 ## 계층 / 데이터 흐름
 ```

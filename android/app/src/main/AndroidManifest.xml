@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 카드 승인 SMS를 받아 가계부에 자동 등록하기 위함(Android 전용). -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
     <application
         android:label="money"
         android:name="${applicationName}"
@@ -25,6 +27,16 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- 수신 SMS를 가로채 로컬 큐에 쌓는다. SMS_RECEIVED는 암시적 브로드캐스트
+             제한 예외라 앱이 꺼져 있어도 동작한다. 파싱/등록은 앱 실행 시 Dart가 한다. -->
+        <receiver
+            android:name=".SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../data/ledger_repository.dart';
+import '../data/sms_bridge.dart';
+import '../data/sms_config_repository.dart';
 import '../models/ledger.dart';
 import 'dialogs.dart';
+import 'sms_settings_screen.dart';
 
 /// 장부 관리 화면.
 ///
@@ -10,9 +15,16 @@ import 'dialogs.dart';
 /// 장부를 삭제하면 그 장부의 거래·카테고리도 함께 사라진다(되돌릴 수 없음).
 /// 마지막 한 개 장부는 삭제할 수 없다.
 class LedgerScreen extends StatefulWidget {
-  const LedgerScreen({super.key, required this.ledgers});
+  const LedgerScreen({
+    super.key,
+    required this.ledgers,
+    required this.smsConfig,
+    required this.smsBridge,
+  });
 
   final LedgerRepository ledgers;
+  final SmsConfigRepository smsConfig;
+  final SmsBridge smsBridge;
 
   @override
   State<LedgerScreen> createState() => _LedgerScreenState();
@@ -105,6 +117,20 @@ class _LedgerScreenState extends State<LedgerScreen> {
     }
     _toast(message);
     await _load();
+  }
+
+  /// 이 장부의 문자 자동 등록 설정 화면을 연다(Android 전용).
+  Future<void> _openSmsSettings(Ledger ledger) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SmsSettingsScreen(
+          ledger: ledger,
+          config: widget.smsConfig,
+          bridge: widget.smsBridge,
+        ),
+      ),
+    );
   }
 
   Future<void> _deleteLedger(Ledger ledger) async {
@@ -209,6 +235,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            // 문자 자동 등록 설정은 Android에서만 의미가 있다.
+                            if (Platform.isAndroid)
+                              IconButton(
+                                icon: const Icon(Icons.sms_outlined),
+                                tooltip: '문자 자동 등록 설정',
+                                onPressed: () => _openSmsSettings(ledger),
+                              ),
                             IconButton(
                               icon: Icon(
                                 ledger.hasPassword

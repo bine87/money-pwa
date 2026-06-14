@@ -66,6 +66,9 @@ class AppPaths {
 
   File get settingsFile => File('${root.path}/settings.json');
 
+  /// 장부별 SMS 자동 등록 설정 파일. root 하위라 백업·복원에 함께 포함된다.
+  File get smsConfigFile => File('${root.path}/sms_config.json');
+
   /// 최근 사용한 카테고리 기록 파일(로컬 전용).
   /// money_data 바깥에 둬서 백업·데이터 초기화에 포함되지 않는다.
   File get recentCategoryFile =>
