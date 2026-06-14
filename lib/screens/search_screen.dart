@@ -541,6 +541,25 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  /// 결과 헤더 텍스트: 건수 + 금액 합계. 수입/지출이 섞여 있으면 각각 나눠 적고,
+  /// 한 종류뿐이면(태그 필터의 보통 경우) `합계`로 묶어 보여준다.
+  String _resultSummary() {
+    var income = 0;
+    var expense = 0;
+    for (final t in _results) {
+      if (t.isIncome) {
+        income += t.amount;
+      } else {
+        expense += t.amount;
+      }
+    }
+    final count = '${_results.length}건';
+    if (income > 0 && expense > 0) {
+      return '$count · 수입 ${formatAmount(income)} · 지출 ${formatAmount(expense)}';
+    }
+    return '$count · 합계 ${formatAmount(income + expense)}';
+  }
+
   Widget _buildResults() {
     if (_searching) {
       return const Center(child: CircularProgressIndicator());
@@ -564,7 +583,7 @@ class _SearchScreenState extends State<SearchScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Text(
-            '${_results.length}건',
+            _resultSummary(),
             style: const TextStyle(color: Colors.grey, fontSize: 13),
           ),
         ),
