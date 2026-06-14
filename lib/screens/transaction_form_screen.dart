@@ -381,84 +381,96 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           constraints: const BoxConstraints(maxWidth: 600),
           child: Form(
             key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _saving ? null : _parseFromClipboard,
-                  icon: const Icon(Icons.content_paste_go),
-                  label: const Text('클립보드 문자 파싱'),
-                ),
-                const SizedBox(height: 16),
-                _DateField(date: _date, onTap: _pickDate),
-                const SizedBox(height: 16),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'expense', label: Text('지출')),
-                    ButtonSegment(value: 'income', label: Text('수입')),
+            // 입력 폼 전체를 한 단계 축소한다(글자 ~15% + 컴팩트 밀도 + 좁힌 여백 ≈ 30%).
+            child: Theme(
+              data: Theme.of(context)
+                  .copyWith(visualDensity: VisualDensity.compact),
+              child: MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(0.85)),
+                child: ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : _parseFromClipboard,
+                      icon: const Icon(Icons.content_paste_go),
+                      label: const Text('클립보드 문자 파싱'),
+                    ),
+                    const SizedBox(height: 10),
+                    _DateField(date: _date, onTap: _pickDate),
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'expense', label: Text('지출')),
+                        ButtonSegment(value: 'income', label: Text('수입')),
+                      ],
+                      selected: {_type},
+                      onSelectionChanged: (s) => _changeType(s.first),
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _itemController,
+                      // 추가 모드에선 바로 입력할 수 있게 항목 칸에 포커스를 둔다.
+                      autofocus: !_isEdit,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: '항목',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      validator: (value) {
+                        if ((value ?? '').trim().isEmpty) return '항목을 입력하세요.';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _amountController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsInputFormatter()],
+                      decoration: const InputDecoration(
+                        labelText: '금액',
+                        suffixText: '원',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      validator: (value) {
+                        final amount = parseAmount(value ?? '');
+                        if (amount == null) return '금액을 숫자로 입력하세요.';
+                        if (amount <= 0) return '금액은 0보다 커야 합니다.';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    // 카테고리 선택. 탭하면 대분류→소분류를 한 시트에서 고른다.
+                    _CategoryField(
+                      label: category == null ? null : _labelOf(category),
+                      onTap: _pickCategory,
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _memoController,
+                      decoration: const InputDecoration(
+                        labelText: '메모 (선택)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _TagField(
+                      tags: _selectedTags,
+                      onAdd: _pickTags,
+                      onDeleted: (tag) =>
+                          setState(() => _selectedTags.remove(tag)),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _saving ? null : _save,
+                      child: Text(_isEdit ? '수정' : '저장'),
+                    ),
                   ],
-                  selected: {_type},
-                  onSelectionChanged: (s) => _changeType(s.first),
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _itemController,
-                  // 추가 모드에선 바로 입력할 수 있게 항목 칸에 포커스를 둔다.
-                  autofocus: !_isEdit,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: '항목',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    if ((value ?? '').trim().isEmpty) return '항목을 입력하세요.';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _amountController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [ThousandsInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: '금액',
-                    suffixText: '원',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    final amount = parseAmount(value ?? '');
-                    if (amount == null) return '금액을 숫자로 입력하세요.';
-                    if (amount <= 0) return '금액은 0보다 커야 합니다.';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                // 카테고리 선택. 탭하면 대분류→소분류를 한 시트에서 고른다.
-                _CategoryField(
-                  label: category == null ? null : _labelOf(category),
-                  onTap: _pickCategory,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _memoController,
-                  decoration: const InputDecoration(
-                    labelText: '메모 (선택)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _TagField(
-                  tags: _selectedTags,
-                  onAdd: _pickTags,
-                  onDeleted: (tag) =>
-                      setState(() => _selectedTags.remove(tag)),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: Text(_isEdit ? '수정' : '저장'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -482,6 +494,7 @@ class _DateField extends StatelessWidget {
         decoration: const InputDecoration(
           labelText: '날짜',
           border: OutlineInputBorder(),
+          isDense: true,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -511,6 +524,7 @@ class _CategoryField extends StatelessWidget {
         decoration: const InputDecoration(
           labelText: '카테고리',
           border: OutlineInputBorder(),
+          isDense: true,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
