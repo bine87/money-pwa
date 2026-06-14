@@ -331,6 +331,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           categories: _categories,
           transactions: _txnRepo,
           existing: transaction,
+          onMoveToLedger: (t) => _promptMoveToLedger([t]),
         ),
       ),
     );
@@ -530,15 +531,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _toast('$changed건의 태그를 변경했습니다.');
   }
 
-  /// 선택된 거래들을 다른 장부로 이동한다. 대상 장부를 고르고(잠겨 있으면 비번 확인),
-  /// 각 거래를 대상 장부에 새 id로 추가한 뒤 원본 장부에서 삭제한다(이동).
+  /// 복수 선택한 거래들을 다른 장부로 이동한다(하단 작업 바). 이동했으면
+  /// 선택 모드를 빠져나오고 목록을 다시 읽는다.
   Future<void> _openMoveToLedger() async {
-    final selected = _selectedTransactions;
-    if (selected.isEmpty) return;
+    if (await _promptMoveToLedger(_selectedTransactions)) {
+      if (!mounted) return;
+      _exitSelection();
+      await _load();
+    }
+  }
+
+  /// [selected] 거래들을 옮길 대상 장부를 고르고(잠겨 있으면 비번 확인) 이동한다.
+  /// 각 거래를 대상 장부에 새 id로 추가한 뒤 원본 장부에서 삭제한다(이동).
+  /// 실제 이동이 일어났으면 true, 대상 장부가 없거나 취소했으면 false.
+  /// 목록 갱신은 호출자가 책임진다(거래 수정 화면에서도 재사용).
+  Future<bool> _promptMoveToLedger(List<Transaction> selected) async {
+    if (selected.isEmpty) return false;
     final targets = _ledgers.where((l) => l.id != _activeLedgerId).toList();
     if (targets.isEmpty) {
       _toast('이동할 다른 장부가 없습니다.');
-      return;
+      return false;
     }
     final targetId = await showModalBottomSheet<String>(
       context: context,
@@ -575,11 +587,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (targetId == null) return;
+    if (targetId == null) return false;
     final target = _ledgerById(targetId);
-    if (target == null) return;
-    if (target.hasPassword && !await _askPassword(target)) return;
+    if (target == null) return false;
+    if (target.hasPassword && !await _askPassword(target)) return false;
     await _moveTransactionsTo(target, selected);
+    return true;
   }
 
   /// [selected] 거래들을 [target] 장부로 이동한다(대상에 추가 후 원본에서 삭제).
@@ -601,9 +614,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await targetTxns.add(t.copyWith(id: '', categoryId: categoryId));
       await _txnRepo.delete(t.date.year, t.id);
     }
-    if (!mounted) return;
-    _exitSelection();
-    await _load();
     _toast('${selected.length}건을 "${target.name}" 장부로 이동했습니다.');
   }
 

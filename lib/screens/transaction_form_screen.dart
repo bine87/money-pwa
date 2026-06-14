@@ -23,6 +23,7 @@ class TransactionFormScreen extends StatefulWidget {
     required this.transactions,
     this.existing,
     this.initialType = 'expense',
+    this.onMoveToLedger,
   });
 
   /// 전체 카테고리(대분류·소분류 모두). 구분/대분류에 따라 화면에서 필터링한다.
@@ -34,6 +35,10 @@ class TransactionFormScreen extends StatefulWidget {
 
   /// 추가 모드에서 처음 선택할 구분('expense' 또는 'income'). 수정 모드에선 무시.
   final String initialType;
+
+  /// 수정 모드에서 이 거래를 다른 장부로 이동한다. 대상 선택·비번 확인은 홈이
+  /// 맡고, 실제 이동이 일어났으면 true를 돌려준다. null이면 이동 버튼을 숨긴다.
+  final Future<bool> Function(Transaction)? onMoveToLedger;
 
   @override
   State<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -360,6 +365,22 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     Navigator.pop(context, true);
   }
 
+  /// 이 거래를 다른 장부로 이동한다. 홈이 대상 장부를 고르고 옮긴 뒤 true를
+  /// 돌려주면 화면을 닫아(pop true) 홈이 목록을 다시 읽게 한다.
+  Future<void> _moveToLedger() async {
+    final existing = widget.existing;
+    final move = widget.onMoveToLedger;
+    if (existing == null || move == null) return;
+    setState(() => _saving = true);
+    final moved = await move(existing);
+    if (!mounted) return;
+    if (moved) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final category = _category;
@@ -464,10 +485,35 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                           setState(() => _selectedTags.remove(tag)),
                     ),
                     const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _saving ? null : _save,
-                      child: Text(_isEdit ? '수정' : '저장'),
-                    ),
+                    if (_isEdit && widget.onMoveToLedger != null)
+                      Row(
+                        children: [
+                          // 이동 버튼은 수정보다 작게(가로 4 : 6).
+                          Expanded(
+                            flex: 4,
+                            child: OutlinedButton.icon(
+                              onPressed: _saving ? null : _moveToLedger,
+                              icon: const Icon(
+                                  Icons.drive_file_move_outlined,
+                                  size: 18),
+                              label: const Text('장부 이동'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 6,
+                            child: FilledButton(
+                              onPressed: _saving ? null : _save,
+                              child: const Text('수정'),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: Text(_isEdit ? '수정' : '저장'),
+                      ),
                   ],
                 ),
               ),
