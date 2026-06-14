@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// 도움말 화면.
 ///
@@ -6,6 +7,16 @@ import 'package:flutter/material.dart';
 /// "도움말"에서 연다. 외부 링크/네트워크 없이 정적 텍스트만 보여준다.
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
+
+  /// 앱 버전 문자열("1.1.4 (6)")을 읽어온다. 실패하면 빈 문자열.
+  Future<String> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return '${info.version} (${info.buildNumber})';
+    } catch (_) {
+      return '';
+    }
+  }
 
   /// 기능 설명 묶음. (제목, 아이콘, 설명) 순서대로 화면에 카드로 펼친다.
   static const List<_HelpItem> _items = [
@@ -102,6 +113,20 @@ class HelpScreen extends StatelessWidget {
                   SelectableText('2002tic@daum.net'),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: FutureBuilder<String>(
+              future: _loadVersion(),
+              builder: (context, snapshot) {
+                final version = snapshot.data ?? '';
+                return Text(
+                  version.isEmpty ? '가계부' : '가계부 v$version',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                );
+              },
             ),
           ),
         ],
