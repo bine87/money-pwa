@@ -1,48 +1,71 @@
 package com.rtics.money
 
-import android.content.Intent
-import android.provider.Settings
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.annotation.NonNull
-import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Flutter ↔ 네이티브 알림 캡처 다리.
+ * Flutter ↔ 네이티브 SMS 다리.
  *
  * 채널 `com.rtics.money/sms`로 다음을 노출한다(파싱/등록은 전부 Dart):
- *  - `hasPermission` : 알림 접근(NotificationListener) 허용 여부(Boolean)
- *  - `openSettings`  : 알림 접근 설정 화면 열기(권한은 사용자가 직접 토글) → 열었으면 true
- *  - `drainPending`  : 쌓인 수신 알림을 모두 반환하고 큐를 비움(List<Map>)
+ *  - `hasPermission`    : RECEIVE_SMS 권한 보유 여부(Boolean)
+ *  - `requestPermission`: 권한 요청 → 사용자가 응답하면 부여 여부(Boolean) 콜백
+ *  - `drainPending`     : 쌓인 수신 SMS를 모두 반환하고 큐를 비움(List<Map>)
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "com.rtics.money/sms"
+    private val permissionRequestCode = 4201
+
+    /** 권한 요청 결과를 돌려줄 대기 중인 Flutter 호출(동시 1건). */
+    private var pendingPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "hasPermission" -> result.success(hasNotificationAccess())
-                    "openSettings" -> {
-                        openNotificationAccessSettings()
-                        result.success(true)
-                    }
+                    "hasPermission" -> result.success(hasSmsPermission())
+                    "requestPermission" -> requestSmsPermission(result)
                     "drainPending" -> result.success(SmsQueue.drain(this))
                     else -> result.notImplemented()
                 }
             }
     }
 
-    private fun hasNotificationAccess(): Boolean =
-        NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+    private fun hasSmsPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) ==
+            PackageManager.PERMISSION_GRANTED
 
-    /** 알림 접근 권한은 다이얼로그로 못 받고 설정에서만 켤 수 있다. */
-    private fun openNotificationAccessSettings() {
-        startActivity(
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun requestSmsPermission(result: MethodChannel.Result) {
+        if (hasSmsPermission()) {
+            result.success(true)
+            return
+        }
+        // 이전 요청이 응답을 못 받고 남아 있으면 정리한다(중복 요청 방지).
+        pendingPermissionResult?.success(false)
+        pendingPermissionResult = result
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.RECEIVE_SMS),
+            permissionRequestCode,
         )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != permissionRequestCode) return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        pendingPermissionResult?.success(granted)
+        pendingPermissionResult = null
     }
 }
