@@ -4,8 +4,8 @@ import 'transaction.dart';
 enum SearchCombine { and, or }
 
 /// 검색 대상 기간.
-/// [recentTwoYears]는 작년 1월 1일부터 올해 12월 31일까지(=올해·작년 파일 전체).
-enum SearchPeriod { thisMonth, lastYear, recentTwoYears, all }
+/// [recentTwoMonths]는 지난달 1일부터 이번 달 말일까지(=최근 두 달).
+enum SearchPeriod { thisMonth, recentTwoMonths, lastYear, all }
 
 /// 거래 검색 조건. 화면이 입력값으로 만들어 [matches]로 거래를 거른다.
 ///
@@ -64,10 +64,10 @@ class SearchQuery {
           DateTime(now.year - 1, now.month, now.day),
           DateTime(now.year, now.month, now.day),
         );
-      case SearchPeriod.recentTwoYears:
+      case SearchPeriod.recentTwoMonths:
         return (
-          DateTime(now.year - 1, 1, 1),
-          DateTime(now.year, 12, 31),
+          DateTime(now.year, now.month - 1, 1), // 지난달 1일
+          DateTime(now.year, now.month + 1, 0), // 이번 달 말일
         );
       case SearchPeriod.all:
         return (DateTime(0), DateTime(9999, 12, 31));

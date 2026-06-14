@@ -341,7 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _load();
   }
 
-  /// "청구" 단축: 즐겨찾기 태그 시트를 띄우고, 고른 태그로 올해+작년 거래를 검색한다.
+  /// "청구" 단축: 즐겨찾기 태그 시트를 띄우고, 고른 태그로 최근 두 달 거래를 검색한다.
   /// (미수금생활카드 등으로 생활비를 청구할 때 검색 화면을 일일이 거치지 않게 한다.)
   Future<void> _openTagBilling() async {
     final tags = await _tagRepo.load();
@@ -391,7 +391,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _openTagSearch(selected);
   }
 
-  /// [tag]로 올해+작년 거래를 자동 검색한 결과 화면을 연다.
+  /// [tag]로 최근 두 달 거래를 자동 검색한 결과 화면을 연다.
   /// 검색 화면에서 거래를 수정·일괄변경했을 수 있으므로 돌아오면 목록을 다시 읽는다.
   Future<void> _openTagSearch(String tag) async {
     await Navigator.push<void>(
@@ -402,7 +402,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           transactions: _txnRepo,
           categoryLabel: _categoryLabel,
           initialTags: {tag},
-          initialPeriod: SearchPeriod.recentTwoYears,
+          initialPeriod: SearchPeriod.recentTwoMonths,
         ),
       ),
     );

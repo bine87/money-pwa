@@ -180,11 +180,11 @@ void main() {
       expect(to, DateTime(2026, 6, 15));
     });
 
-    test('최근 2년은 작년 1월 1일~올해 12월 31일(올해·작년 파일 전체)', () {
+    test('최근 2개월은 지난달 1일~이번 달 말일', () {
       final (from, to) =
-          const SearchQuery(period: SearchPeriod.recentTwoYears).range(now);
-      expect(from, DateTime(2025, 1, 1));
-      expect(to, DateTime(2026, 12, 31));
+          const SearchQuery(period: SearchPeriod.recentTwoMonths).range(now);
+      expect(from, DateTime(2026, 5, 1));
+      expect(to, DateTime(2026, 6, 30));
     });
 
     test('전체는 아주 넓은 구간', () {

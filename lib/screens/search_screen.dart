@@ -317,8 +317,8 @@ class _SearchScreenState extends State<SearchScreen> {
   String _summary() {
     const periodLabel = {
       SearchPeriod.thisMonth: '이번달',
+      SearchPeriod.recentTwoMonths: '최근 2개월',
       SearchPeriod.lastYear: '최근 1년',
-      SearchPeriod.recentTwoYears: '최근 2년',
       SearchPeriod.all: '전체',
     };
     final parts = <String>[periodLabel[_period]!];
@@ -399,9 +399,9 @@ class _SearchScreenState extends State<SearchScreen> {
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: SearchPeriod.thisMonth, label: Text('이번달')),
-              ButtonSegment(value: SearchPeriod.lastYear, label: Text('최근 1년')),
               ButtonSegment(
-                  value: SearchPeriod.recentTwoYears, label: Text('최근 2년')),
+                  value: SearchPeriod.recentTwoMonths, label: Text('최근 2개월')),
+              ButtonSegment(value: SearchPeriod.lastYear, label: Text('최근 1년')),
               ButtonSegment(value: SearchPeriod.all, label: Text('전체')),
             ],
             selected: {_period},
