@@ -11,7 +11,8 @@ const String _defaultWhitelistEntry = '현대카드 the Red 승인';
 /// 한 장부의 SMS 자동 등록 설정 화면(Android 전용).
 ///
 /// 수신 on/off, 본문 화이트/블랙리스트, 발신번호 필터를 편집한다. 켤 때
-/// RECEIVE_SMS 권한이 없으면 요청한다. 저장은 장부별로 [SmsConfigRepository]에 한다.
+/// 알림 접근 권한이 없으면 설정 화면으로 안내하고, 사용자가 돌아오면 다시 확인해
+/// 자동으로 켜준다. 저장은 장부별로 [SmsConfigRepository]에 한다.
 class SmsSettingsScreen extends StatefulWidget {
   const SmsSettingsScreen({
     super.key,
@@ -28,9 +29,13 @@ class SmsSettingsScreen extends StatefulWidget {
   State<SmsSettingsScreen> createState() => _SmsSettingsScreenState();
 }
 
-class _SmsSettingsScreenState extends State<SmsSettingsScreen> {
+class _SmsSettingsScreenState extends State<SmsSettingsScreen>
+    with WidgetsBindingObserver {
   bool _loading = true;
   bool _enabled = false;
+
+  /// 권한이 없어 설정 화면으로 보낸 상태. 돌아왔을 때(resumed) 다시 확인하려고 둔다.
+  bool _awaitingAccess = false;
   final _whitelist = TextEditingController();
   final _blacklist = TextEditingController();
   final _senders = TextEditingController();
@@ -38,15 +43,36 @@ class _SmsSettingsScreenState extends State<SmsSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _whitelist.dispose();
     _blacklist.dispose();
     _senders.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 알림 접근 설정에 갔다가 돌아오면 권한이 켜졌는지 다시 확인한다.
+    if (state != AppLifecycleState.resumed || !_awaitingAccess) return;
+    _awaitingAccess = false;
+    _recheckAccessAndEnable();
+  }
+
+  Future<void> _recheckAccessAndEnable() async {
+    final granted = await widget.bridge.hasPermission();
+    if (!mounted) return;
+    if (granted) {
+      _enableWithDefaults();
+      _toast('알림 접근 권한이 켜졌습니다.');
+    } else {
+      _toast('알림 접근 권한이 아직 꺼져 있습니다.');
+    }
   }
 
   Future<void> _load() async {
@@ -75,21 +101,50 @@ class _SmsSettingsScreenState extends State<SmsSettingsScreen> {
       .where((l) => l.isNotEmpty)
       .toList();
 
-  /// 스위치를 켤 때: 권한 확인/요청 + 화이트리스트가 비어 있으면 기본값 채움.
-  Future<void> _onToggle(bool value) async {
-    if (value) {
-      final granted = await widget.bridge.hasPermission() ||
-          await widget.bridge.requestPermission();
-      if (!mounted) return;
-      if (!granted) {
-        _toast('문자 수신 권한이 없어 자동 등록을 켤 수 없습니다.');
-        return;
-      }
-      if (_whitelist.text.trim().isEmpty) {
-        _whitelist.text = _defaultWhitelistEntry;
-      }
+  /// 화이트리스트가 비어 있으면 기본값을 채우고 스위치를 켠다.
+  void _enableWithDefaults() {
+    if (_whitelist.text.trim().isEmpty) {
+      _whitelist.text = _defaultWhitelistEntry;
     }
-    setState(() => _enabled = value);
+    setState(() => _enabled = true);
+  }
+
+  /// 스위치를 켤 때: 알림 접근 권한이 있으면 바로 켜고, 없으면 설정으로 안내한다.
+  Future<void> _onToggle(bool value) async {
+    if (!value) {
+      setState(() => _enabled = false);
+      return;
+    }
+    if (await widget.bridge.hasPermission()) {
+      if (!mounted) return;
+      _enableWithDefaults();
+      return;
+    }
+    if (!mounted) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('알림 접근 권한 필요'),
+        content: const Text(
+          '카드 승인 문자를 자동으로 등록하려면 "알림 접근"에서 이 앱을 켜주세요.\n\n'
+          '설정 화면에서 권한을 켠 뒤 앱으로 돌아오면 자동으로 적용됩니다.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('설정 열기'),
+          ),
+        ],
+      ),
+    );
+    if (go == true) {
+      _awaitingAccess = true;
+      await widget.bridge.openSettings();
+    }
   }
 
   Future<void> _save() async {

@@ -44,7 +44,7 @@ lib/
 │   ├── backup_service.dart           BackupService: money_data 전체(=모든 장부) zip 묶기/복원(선택적 AES-256 암호화), 복원 전 safety_backup
 │   ├── google_drive_config.dart      GoogleDriveConfig: Drive 백업용 OAuth 설정(플랫폼별 clientId/secret, drive.file 스코프, 백업 폴더명). 콘솔 값으로 채움
 │   ├── google_drive_service.dart     GoogleDriveService: 로그인(google_sign_in_all_platforms) + Drive REST 직접 호출로 백업 zip 업로드/목록/다운로드(폴더 "Money 백업")
-│   ├── sms_bridge.dart               SmsBridge: MethodChannel(com.rtics.money/sms) 래퍼. hasPermission/requestPermission/drainPending. Android 외엔 no-op
+│   ├── sms_bridge.dart               SmsBridge: MethodChannel(com.rtics.money/sms) 래퍼. hasPermission/openSettings(알림 접근)/drainPending. Android 외엔 no-op
 │   ├── sms_config_repository.dart    SmsConfigRepository: sms_config.json(장부별 SMS 설정) load/save. root 하위라 백업 포함
 │   └── sms_ingest_service.dart       SmsIngestService: drain→파싱→enabled·필터 통과 장부에 거래 add. 등록 건수 반환
 ├── sms/
@@ -134,10 +134,13 @@ money_data/
 - **amount**: 정수(원)
 
 ## 문자 자동 등록 (Android 전용)
-카드 승인 SMS를 받아 가계부에 자동 등록한다. **iOS/데스크톱에선 전부 비활성**(`Platform.isAndroid` 가드).
-- **네이티브(capture만)**: `AndroidManifest.xml`에 `RECEIVE_SMS` + `SmsReceiver`(SMS_RECEIVED) 등록.
-  `SmsReceiver.kt`가 수신 문자를 SharedPreferences 큐(`money_sms_queue`)에 `{sender,body,ts}`로 쌓는다(앱이 꺼져 있어도 동작).
-  `MainActivity.kt`가 MethodChannel `com.rtics.money/sms`로 `hasPermission`/`requestPermission`/`drainPending`(큐 반환+비움)을 노출. 파싱·등록은 전부 Dart.
+카드 승인 문자를 받아 가계부에 자동 등록한다. **iOS/데스크톱에선 전부 비활성**(`Platform.isAndroid` 가드).
+SMS 권한을 쓰면 Play Protect가 사이드로딩을 막으므로, **알림 접근(NotificationListener)** 으로 기본 문자 앱 알림을 읽는다.
+- **네이티브(capture만)**: `AndroidManifest.xml`에 `CardNotificationListener`(BIND_NOTIFICATION_LISTENER_SERVICE) 등록(SMS 권한 없음).
+  `CardNotificationListener.kt`가 기본 문자 앱(`Telephony.Sms.getDefaultSmsPackage`) 알림의 제목/본문(BigText 우선)을
+  SharedPreferences 큐(`money_sms_queue`)에 `{sender,body,ts}`로 쌓는다(ts+body 중복 제거, 최근 500건 cap, 앱이 꺼져 있어도 동작).
+  `MainActivity.kt`가 MethodChannel `com.rtics.money/sms`로 `hasPermission`/`openSettings`(알림 접근 설정 열기)/`drainPending`(큐 반환+비움)을 노출. 파싱·등록은 전부 Dart.
+  권한은 다이얼로그로 못 받아서, 설정 화면을 열고 사용자가 돌아오면(`SmsSettingsScreen`의 lifecycle resume) 다시 확인해 켠다.
 - **처리 시점**: 앱 실행/포그라운드 복귀 시 `HomeScreen`(WidgetsBindingObserver)이 `SmsIngestService.processPending()` 호출 →
   drain→`CardSmsParser`로 초안화→`enabled`이고 `SmsLedgerConfig.accepts(sender,body)`를 통과하는 **모든** 장부에 `TransactionRepository(forLedger).add`. 등록 건수>0이면 스낵바 안내.
 - **설정**: 장부별 `sms_config.json`(root 하위 → 백업 포함). 거래는 지출·미분류로 등록. drain-후-clear라 처리 중 크래시 시 유실 가능(허용).
