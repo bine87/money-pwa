@@ -351,11 +351,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// 칩 그룹 위에 붙이는 작은 섹션 라벨.
   Widget _fieldLabel(String text) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        padding: const EdgeInsets.only(left: 4, bottom: 5),
         child: Text(
           text,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: Colors.grey[700],
           ),
@@ -363,84 +363,97 @@ class _SearchScreenState extends State<SearchScreen> {
       );
 
   Widget _buildForm() {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _itemController,
-            textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
-              labelText: '항목',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onSubmitted: (_) => _runSearch(),
-          ),
-          const SizedBox(height: 12),
-          Row(
+    final theme = Theme.of(context);
+    final media = MediaQuery.of(context);
+    // 옵션 패널 전체를 한 단계 축소한다(글자 ~15% + 컴팩트 밀도 + 좁힌 여백 ≈ 30%).
+    return Theme(
+      data: theme.copyWith(visualDensity: VisualDensity.compact),
+      child: MediaQuery(
+        data: media.copyWith(textScaler: const TextScaler.linear(0.85)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: _amountField(_minController, '최소 금액')),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Text('~'),
+              TextField(
+                controller: _itemController,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  labelText: '항목',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onSubmitted: (_) => _runSearch(),
               ),
-              Expanded(child: _amountField(_maxController, '최대 금액')),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _memoController,
-            textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
-              labelText: '메모',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onSubmitted: (_) => _runSearch(),
-          ),
-          const SizedBox(height: 12),
-          _buildCategorySelector(),
-          const SizedBox(height: 12),
-          _buildTagSelector(),
-          const SizedBox(height: 16),
-          _fieldLabel('기간'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in _periodLabels.entries)
-                ChoiceChip(
-                  label: Text(entry.value),
-                  selected: _period == entry.key,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _period = entry.key),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: _amountField(_minController, '최소 금액')),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('~'),
+                  ),
+                  Expanded(child: _amountField(_maxController, '최대 금액')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _memoController,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  labelText: '메모',
+                  border: OutlineInputBorder(),
+                  isDense: true,
                 ),
+                onSubmitted: (_) => _runSearch(),
+              ),
+              const SizedBox(height: 8),
+              _buildCategorySelector(),
+              const SizedBox(height: 8),
+              _buildTagSelector(),
+              const SizedBox(height: 10),
+              _fieldLabel('기간'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final entry in _periodLabels.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _period == entry.key,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (_) => setState(() => _period = entry.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('조건 결합'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final entry in _combineLabels.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _combine == entry.key,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (_) => setState(() => _combine = entry.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _searching ? null : _runSearch,
+                icon: const Icon(Icons.search),
+                label: const Text('검색'),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
-          _fieldLabel('조건 결합'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in _combineLabels.entries)
-                ChoiceChip(
-                  label: Text(entry.value),
-                  selected: _combine == entry.key,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _combine = entry.key),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _searching ? null : _runSearch,
-            icon: const Icon(Icons.search),
-            label: const Text('검색'),
-          ),
-        ],
+        ),
       ),
     );
   }
