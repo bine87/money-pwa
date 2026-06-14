@@ -531,6 +531,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _toast('$changed건의 태그를 변경했습니다.');
   }
 
+  /// 복수 선택한 거래들을 삭제한다(하단 작업 바). 정말 삭제할지 확인한 뒤
+  /// 각 거래를 원본 장부에서 지우고, 선택 모드를 빠져나와 목록을 다시 읽는다.
+  Future<void> _openBulkDelete() async {
+    final selected = _selectedTransactions;
+    if (selected.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('거래 삭제'),
+        content: Text(
+          '선택한 ${selected.length}건의 거래를 삭제할까요?\n'
+          '이 작업은 되돌릴 수 없습니다.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    for (final t in selected) {
+      await _txnRepo.delete(t.date.year, t.id);
+    }
+    if (!mounted) return;
+    _exitSelection();
+    await _load();
+    _toast('${selected.length}건을 삭제했습니다.');
+  }
+
   /// 복수 선택한 거래들을 다른 장부로 이동한다(하단 작업 바). 이동했으면
   /// 선택 모드를 빠져나오고 목록을 다시 읽는다.
   Future<void> _openMoveToLedger() async {
@@ -1195,7 +1231,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// 복수 선택 모드 하단 작업 바: 태그 변경 · 다른 장부로 이동.
+  /// 복수 선택 모드 하단 작업 바: 삭제 · 태그 변경 · 다른 장부로 이동.
   Widget _buildSelectionActionBar() {
     final enabled = _selectedIds.isNotEmpty;
     return SafeArea(
@@ -1204,6 +1240,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
         child: Row(
           children: [
+            OutlinedButton(
+              onPressed: enabled ? _openBulkDelete : null,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              child: const Icon(Icons.delete_outline),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: enabled ? _openBulkTagChange : null,
