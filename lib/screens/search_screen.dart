@@ -489,15 +489,60 @@ class _ResultTile extends StatelessWidget {
     return ListTile(
       onTap: onTap,
       title: Text(title),
-      subtitle: Text(
-        item.isEmpty
-            ? Transaction.formatDate(transaction.date)
-            : '${Transaction.formatDate(transaction.date)} · $categoryName',
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            item.isEmpty
+                ? Transaction.formatDate(transaction.date)
+                : '${Transaction.formatDate(transaction.date)} · $categoryName',
+          ),
+          if (transaction.tags.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: _TagChips(tags: transaction.tags),
+            ),
+        ],
       ),
       trailing: Text(
         formatAmount(transaction.amount, sign: sign),
         style: TextStyle(color: color, fontWeight: FontWeight.bold),
       ),
+    );
+  }
+}
+
+/// 거래에 붙은 태그를 작은 칩 줄로 보여준다(컴팩트 스타일).
+class _TagChips extends StatelessWidget {
+  const _TagChips({required this.tags});
+
+  final List<String> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Wrap(
+      spacing: 4,
+      runSpacing: 2,
+      children: [
+        for (final tag in tags)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              tag,
+              style: TextStyle(
+                fontSize: 10,
+                color: color,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
