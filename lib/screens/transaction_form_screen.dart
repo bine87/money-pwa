@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../data/recent_category_store.dart';
@@ -6,6 +7,7 @@ import '../data/tag_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
+import '../sms/card_sms_parser.dart';
 
 /// 거래 추가/수정 화면.
 ///
@@ -220,6 +222,43 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     _loadFavoriteTags();
   }
 
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// 클립보드의 카드 승인 문자를 파싱해 구분(지출)·금액·날짜·항목을 채운다.
+  /// 등록되지 않은 문자를 수동으로 옮겨 적을 때 쓴다. 카테고리·메모·태그는 건드리지 않는다.
+  Future<void> _parseFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      _toast('클립보드가 비어 있습니다. 문자를 복사한 뒤 다시 시도하세요.');
+      return;
+    }
+    final parsed = CardSmsParser.parse(text, DateTime.now());
+    if (parsed == null) {
+      _toast('문자에서 금액을 찾지 못했습니다.');
+      return;
+    }
+    setState(() {
+      // 카드 승인은 지출. 구분이 바뀌면 카테고리 선택을 유효하게 다시 맞춘다.
+      if (_type != 'expense') {
+        _type = 'expense';
+        _category = null;
+        _ensureSelection();
+        _preferRecent();
+      }
+      _date = parsed.date;
+      _amountController.text = formatThousands(parsed.amount);
+      if (parsed.item.isNotEmpty) _itemController.text = parsed.item;
+    });
+    _toast('문자에서 금액·날짜·항목을 채웠습니다. 확인 후 저장하세요.');
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -345,6 +384,12 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _parseFromClipboard,
+                  icon: const Icon(Icons.content_paste_go),
+                  label: const Text('클립보드 문자 파싱'),
+                ),
+                const SizedBox(height: 16),
                 _DateField(date: _date, onTap: _pickDate),
                 const SizedBox(height: 16),
                 SegmentedButton<String>(
