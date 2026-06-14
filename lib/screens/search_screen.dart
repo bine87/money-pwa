@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../colors.dart';
 import '../format.dart';
@@ -568,6 +570,109 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  /// 현재 검색 결과를 카카오톡 등에 보낼 텍스트로 만든다.
+  /// 제목(선택한 태그) + `날짜 항목 금액` 줄들 + 합계(섞이면 수입/지출 분리).
+  String _buildShareText() {
+    final title = _selectedTags.isNotEmpty ? _selectedTags.join(', ') : '검색';
+    final buf = StringBuffer()..writeln('[$title 내역]');
+    var income = 0;
+    var expense = 0;
+    for (final t in _results) {
+      final raw = t.item.trim();
+      final item = raw.isEmpty ? widget.categoryLabel(t.categoryId) : raw;
+      buf.writeln(
+          '${t.date.month}/${t.date.day}  $item  ${formatAmount(t.amount)}');
+      if (t.isIncome) {
+        income += t.amount;
+      } else {
+        expense += t.amount;
+      }
+    }
+    buf.writeln('────────────');
+    if (income > 0 && expense > 0) {
+      buf.writeln(
+          '수입 ${formatAmount(income)} · 지출 ${formatAmount(expense)} (${_results.length}건)');
+    } else {
+      buf.writeln('합계 ${formatAmount(income + expense)} (${_results.length}건)');
+    }
+    return buf.toString().trimRight();
+  }
+
+  /// 검색 결과를 텍스트로 만들어 미리보기 시트를 띄운다.
+  /// 시트에서 클립보드 복사 또는 시스템 공유(카카오톡 등)를 고를 수 있다.
+  Future<void> _shareResults() async {
+    final text = _buildShareText();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('내역 공유',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 280),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    text,
+                    style: const TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        // await 전에 컨텍스트 의존 객체를 미리 잡아 둔다.
+                        final messenger = ScaffoldMessenger.of(context);
+                        final navigator = Navigator.of(ctx);
+                        await Clipboard.setData(ClipboardData(text: text));
+                        navigator.pop();
+                        messenger
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(const SnackBar(
+                              content: Text('내역을 복사했습니다.')));
+                      },
+                      icon: const Icon(Icons.copy),
+                      label: const Text('복사'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        await SharePlus.instance
+                            .share(ShareParams(text: text));
+                      },
+                      icon: const Icon(Icons.ios_share),
+                      label: const Text('공유'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 결과 헤더 텍스트: 건수 + 금액 합계. 수입/지출이 섞여 있으면 각각 나눠 적고,
   /// 한 종류뿐이면(태그 필터의 보통 경우) `합계`로 묶어 보여준다.
   String _resultSummary() {
@@ -619,13 +724,19 @@ class _SearchScreenState extends State<SearchScreen> {
                   style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
               ),
-              if (!_selectionMode)
+              if (!_selectionMode) ...[
+                IconButton(
+                  tooltip: '내역 공유',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _shareResults,
+                  icon: const Icon(Icons.ios_share, size: 20),
+                ),
                 TextButton.icon(
                   onPressed: () => setState(() => _selectionMode = true),
                   icon: const Icon(Icons.checklist, size: 18),
                   label: const Text('선택'),
-                )
-              else ...[
+                ),
+              ] else ...[
                 TextButton(
                   onPressed: () => setState(() {
                     if (allSelected) {

@@ -43,6 +43,7 @@ dependencies:
   google_sign_in_all_platforms: ^2.0.3
   # Drive REST 직접 호출 + 인증 http.Client 타입(googleapis 패키지 없이 수동 구현).
   http: ^1.2.2
+  share_plus: ^12.0.2
 
 dev_dependencies:
   flutter_test:

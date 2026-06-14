@@ -5,6 +5,7 @@ import '../format.dart';
 import '../data/app_paths.dart';
 import '../data/backup_service.dart';
 import '../data/category_repository.dart';
+import '../data/default_categories.dart';
 import '../data/google_drive_service.dart';
 import '../data/ledger_repository.dart';
 import '../data/prefs_store.dart';
@@ -93,6 +94,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// true면 상단 요약(수입/지출/잔액)을 만원 단위로 반올림해 표시한다.
   /// 로컬 전용 설정(PrefsStore)에 저장돼 앱을 껐다 켜도 유지된다.
   bool _manWonUnit = false;
+
+  /// 거래 목록 복수 선택 모드. true면 탭이 선택 토글로 바뀌고, 상단/하단 바가
+  /// 일괄 작업(태그 변경·다른 장부로 복사)을 제공한다. 길게 눌러 진입한다.
+  bool _selectionMode = false;
+
+  /// 선택 모드에서 체크된 거래 id 집합.
+  final Set<String> _selectedIds = {};
 
   /// 백업에 포함되지 않는 로컬 전용 UI 설정 저장소.
   late final PrefsStore _prefs = PrefsStore(widget.paths);
@@ -215,7 +223,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await widget.ledgers.setActive(id);
     await _attachLedger(id);
     if (!mounted) return;
-    setState(() => _locked = false);
+    setState(() {
+      _locked = false;
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
     await _load();
   }
 
@@ -323,6 +335,274 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (changed == true) await _load();
+  }
+
+  // ── 복수 선택 (일괄 태그 변경 · 다른 장부로 복사) ─────────────────────
+
+  /// 현재 화면에서 선택된 거래들(보이는 목록 기준).
+  List<Transaction> get _selectedTransactions =>
+      _visibleTransactions.where((t) => _selectedIds.contains(t.id)).toList();
+
+  /// 거래를 길게 누르면 복수 선택 모드로 들어가고 그 거래를 먼저 선택한다.
+  void _enterSelection(Transaction t) {
+    setState(() {
+      _selectionMode = true;
+      _selectedIds
+        ..clear()
+        ..add(t.id);
+    });
+  }
+
+  /// 선택 모드를 끝내고 선택을 비운다.
+  void _exitSelection() {
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  /// 선택 모드에서 거래 하나의 선택 여부를 토글한다.
+  void _toggleSelected(Transaction t) {
+    setState(() {
+      if (!_selectedIds.remove(t.id)) _selectedIds.add(t.id);
+    });
+  }
+
+  /// 선택된 거래들의 태그를 일괄 변경하는 다이얼로그를 연다(검색 화면과 같은 방식).
+  /// `제거할 태그`(선택 거래에 실제로 붙은 태그)와 `추가할 태그`(즐겨찾기·직접 입력)를
+  /// 고르면 각 거래에 `tags = (tags − 제거) + 추가`를 적용한다.
+  Future<void> _openBulkTagChange() async {
+    final selected = _selectedTransactions;
+    if (selected.isEmpty) return;
+    final favorites = await _tagRepo.load();
+    if (!mounted) return;
+    // 선택 거래에 실제로 붙어 있는 태그(제거 후보).
+    final present = <String>{for (final t in selected) ...t.tags}.toList()
+      ..sort();
+    final toRemove = <String>{};
+    final toAdd = <String>{};
+    final addController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void addCustom() {
+            final t = addController.text.trim();
+            if (t.isEmpty) return;
+            setLocal(() {
+              toAdd.add(t);
+              addController.clear();
+            });
+          }
+
+          return AlertDialog(
+            title: Text('${selected.length}건 태그 변경'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (present.isNotEmpty) ...[
+                    const Text(
+                      '제거할 태그',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final tag in present)
+                          FilterChip(
+                            label: Text(tag),
+                            selected: toRemove.contains(tag),
+                            onSelected: (on) => setLocal(() {
+                              if (on) {
+                                toRemove.add(tag);
+                              } else {
+                                toRemove.remove(tag);
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  const Text(
+                    '추가할 태그',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final tag in favorites)
+                        FilterChip(
+                          label: Text(tag),
+                          selected: toAdd.contains(tag),
+                          onSelected: (on) => setLocal(() {
+                            if (on) {
+                              toAdd.add(tag);
+                            } else {
+                              toAdd.remove(tag);
+                            }
+                          }),
+                        ),
+                      // 즐겨찾기에 없는데 직접 추가한 태그도 칩으로 보여준다.
+                      for (final tag in toAdd)
+                        if (!favorites.contains(tag))
+                          FilterChip(
+                            label: Text(tag),
+                            selected: true,
+                            onSelected: (_) =>
+                                setLocal(() => toAdd.remove(tag)),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: addController,
+                          decoration: const InputDecoration(
+                            hintText: '직접 입력',
+                            isDense: true,
+                          ),
+                          onSubmitted: (_) => addCustom(),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: addCustom,
+                        child: const Text('추가'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                onPressed: (toRemove.isEmpty && toAdd.isEmpty)
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('적용'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    addController.dispose();
+    if (confirmed != true) return;
+    await _applyBulkTagChange(selected, toRemove, toAdd);
+  }
+
+  /// 선택된 각 거래에 `tags = (tags − toRemove) + toAdd`를 적용해 저장한다.
+  /// 기존 태그 순서를 보존하고 중복은 무시하며, 변경이 없으면 건너뛴다.
+  Future<void> _applyBulkTagChange(
+    List<Transaction> selected,
+    Set<String> toRemove,
+    Set<String> toAdd,
+  ) async {
+    var changed = 0;
+    for (final t in selected) {
+      final next = t.tags.where((x) => !toRemove.contains(x)).toList();
+      for (final add in toAdd) {
+        if (!next.contains(add)) next.add(add);
+      }
+      // 변경이 없으면(제거·추가 결과가 원래와 같으면) 저장을 건너뛴다.
+      if (next.length == t.tags.length && next.every(t.tags.contains)) {
+        continue;
+      }
+      await _txnRepo.update(t.copyWith(tags: next));
+      changed++;
+    }
+    if (!mounted) return;
+    _exitSelection();
+    await _load();
+    _toast('$changed건의 태그를 변경했습니다.');
+  }
+
+  /// 선택된 거래들을 다른 장부로 복사한다. 대상 장부를 고르고(잠겨 있으면 비번 확인),
+  /// 각 거래를 대상 장부에 새 id로 추가한다. 원본은 그대로 둔다(복사).
+  Future<void> _openCopyToLedger() async {
+    final selected = _selectedTransactions;
+    if (selected.isEmpty) return;
+    final targets = _ledgers.where((l) => l.id != _activeLedgerId).toList();
+    if (targets.isEmpty) {
+      _toast('복사할 다른 장부가 없습니다.');
+      return;
+    }
+    final targetId = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${selected.length}건을 복사할 장부',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final l in targets)
+                    ListTile(
+                      leading: Icon(l.hasPassword
+                          ? Icons.lock_outline
+                          : Icons.book_outlined),
+                      title: Text(l.name),
+                      onTap: () => Navigator.pop(ctx, l.id),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (targetId == null) return;
+    final target = _ledgerById(targetId);
+    if (target == null) return;
+    if (target.hasPassword && !await _askPassword(target)) return;
+    await _copyTransactionsTo(target, selected);
+  }
+
+  /// [selected] 거래들을 [target] 장부에 복사 저장한다.
+  /// 카테고리는 대상 장부에 같은 id가 있으면 그대로, 없으면 같은 종류의 '미분류'로.
+  /// id는 비워서 대상 장부가 날짜 기준으로 새로 매기게 한다(충돌 방지).
+  Future<void> _copyTransactionsTo(
+    Ledger target,
+    List<Transaction> selected,
+  ) async {
+    final lp = widget.paths.forLedger(target.id);
+    await lp.ensureDirectories();
+    final targetTxns = TransactionRepository(lp);
+    final targetCatIds =
+        (await CategoryRepository(lp).load()).map((c) => c.id).toSet();
+    for (final t in selected) {
+      final categoryId = targetCatIds.contains(t.categoryId)
+          ? t.categoryId
+          : uncategorizedIdFor(t.type);
+      await targetTxns.add(t.copyWith(id: '', categoryId: categoryId));
+    }
+    if (!mounted) return;
+    _exitSelection();
+    _toast('${selected.length}건을 "${target.name}" 장부로 복사했습니다.');
   }
 
   /// 검색 화면을 연다(활성 장부 한정). 검색 중 거래를 수정·삭제했을 수 있으므로
@@ -558,7 +838,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 올해 보기 토글. 잔액 기준 달(월 ↔ 연말)이 바뀌므로 잔액을 다시 계산한다.
   void _toggleYearView(bool value) {
-    setState(() => _yearView = value);
+    setState(() {
+      _yearView = value;
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
     _refreshBalance();
   }
 
@@ -568,7 +852,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final next = DateTime(target.year, target.month);
     if (next == _month) return;
     final yearChanged = next.year != _month.year;
-    setState(() => _month = next);
+    setState(() {
+      _month = next;
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
     if (yearChanged) {
       _load();
     } else {
@@ -617,8 +905,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // 잠금/로딩 중이 아닐 때만 상단 날짜 선택을 보여준다(데이터가 있을 때만 의미).
     final showDate = !_loading && !_locked;
-    return Scaffold(
-      appBar: AppBar(
+    return PopScope(
+      // 선택 모드에서 뒤로가기는 앱을 닫지 않고 선택 모드를 빠져나간다.
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectionMode) _exitSelection();
+      },
+      child: Scaffold(
+      appBar: _selectionMode
+          ? _selectionAppBar()
+          : AppBar(
         // leading/actions의 폭이 좌우 비대칭이라 centerTitle은 화면 정중앙을 보장하지
         // 못한다. 그래서 좌(장부)·중(날짜)·우(메뉴)를 한 Stack에 직접 배치해
         // 날짜를 화면 정중앙에 고정한다.
@@ -761,7 +1057,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // 오른쪽 아래 버튼 묶음: 즐겨찾기 태그로 바로 검색하는 "청구"와 지출·수입 추가.
       // 추가 둘은 색(빨강/녹청)으로 구분하고, 청구는 보조 동작이라 다른 색으로 둔다.
       // 좁은 화면에서 행이 넘치지 않도록 FittedBox로 폭에 맞춰 함께 줄인다.
-      floatingActionButton: showDate
+      floatingActionButton: (showDate && !_selectionMode)
           ? FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
@@ -831,10 +1127,73 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                         const Divider(height: 1),
                         Expanded(child: _buildList()),
+                        if (_selectionMode) _buildSelectionActionBar(),
                       ],
                     ),
                   ),
                 ),
+      ),
+    );
+  }
+
+  /// 복수 선택 모드의 AppBar: 닫기 · 선택 건수 · 전체 선택/해제.
+  PreferredSizeWidget _selectionAppBar() {
+    final visible = _visibleTransactions;
+    final allSelected =
+        visible.isNotEmpty && _selectedIds.length == visible.length;
+    return AppBar(
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: '선택 취소',
+        onPressed: _exitSelection,
+      ),
+      title: Text('${_selectedIds.length}건 선택'),
+      actions: [
+        TextButton(
+          onPressed: visible.isEmpty
+              ? null
+              : () => setState(() {
+                    if (allSelected) {
+                      _selectedIds.clear();
+                    } else {
+                      _selectedIds
+                        ..clear()
+                        ..addAll(visible.map((t) => t.id));
+                    }
+                  }),
+          child: Text(allSelected ? '전체 해제' : '전체 선택'),
+        ),
+      ],
+    );
+  }
+
+  /// 복수 선택 모드 하단 작업 바: 태그 변경 · 다른 장부로 복사.
+  Widget _buildSelectionActionBar() {
+    final enabled = _selectedIds.isNotEmpty;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: enabled ? _openBulkTagChange : null,
+                icon: const Icon(Icons.label_outline),
+                label: const Text('태그 변경'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: enabled ? _openCopyToLedger : null,
+                icon: const Icon(Icons.copy_all_outlined),
+                label: const Text('다른 장부로 복사'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -900,7 +1259,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _TransactionTile(
                 transaction: t,
                 categoryName: _categoryLabel(t.categoryId),
-                onTap: () => _openEditForm(t),
+                selectionMode: _selectionMode,
+                selected: _selectedIds.contains(t.id),
+                onTap: _selectionMode
+                    ? () => _toggleSelected(t)
+                    : () => _openEditForm(t),
+                onLongPress: () => _enterSelection(t),
               ),
           ],
         );
@@ -1176,11 +1540,21 @@ class _TransactionTile extends StatelessWidget {
     required this.transaction,
     required this.categoryName,
     required this.onTap,
+    this.onLongPress,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final Transaction transaction;
   final String categoryName;
   final VoidCallback onTap;
+
+  /// 길게 누르면 복수 선택 모드로 진입한다.
+  final VoidCallback? onLongPress;
+
+  /// 선택 모드면 앞에 체크 표시를 두고, 선택된 줄은 옅게 강조한다.
+  final bool selectionMode;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -1192,12 +1566,23 @@ class _TransactionTile extends StatelessWidget {
     final badge = categoryName.isEmpty ? '·' : categoryName.substring(0, 1);
     // 배지 색은 (대분류) 카테고리에서 결정 → 같은 카테고리를 색으로 묶어 본다.
     final swatch = _badgeColor(categoryName);
+    final primary = Theme.of(context).colorScheme.primary;
     return InkWell(
       onTap: onTap,
-      child: Padding(
+      onLongPress: onLongPress,
+      child: Container(
+        color: selected ? primary.withValues(alpha: 0.08) : null,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
         child: Row(
           children: [
+            if (selectionMode) ...[
+              Icon(
+                selected ? Icons.check_box : Icons.check_box_outline_blank,
+                size: 20,
+                color: selected ? primary : Colors.grey,
+              ),
+              const SizedBox(width: 10),
+            ],
             Container(
               width: 22,
               height: 22,
