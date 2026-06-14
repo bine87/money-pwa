@@ -66,6 +66,7 @@ void main() {
         'food',
         '점심',
         '김밥',
+        '',
       ]);
 
       final restored = Transaction.fromCells(cells);
@@ -76,6 +77,35 @@ void main() {
       expect(restored.categoryId, t.categoryId);
       expect(restored.memo, t.memo);
       expect(restored.item, t.item);
+      expect(restored.tags, isEmpty);
+    });
+
+    test('tags 포함 8컬럼 변환 왕복', () {
+      final t = Transaction(
+        id: '20260608-001',
+        date: DateTime(2026, 6, 8),
+        type: 'expense',
+        amount: 12000,
+        categoryId: 'food',
+        memo: '점심',
+        item: '김밥',
+        tags: ['미수금생활카드', '술사회'],
+      );
+      final cells = t.toCells();
+      expect(cells, [
+        '20260608-001',
+        '2026-06-08',
+        'expense',
+        '12000',
+        'food',
+        '점심',
+        '김밥',
+        '미수금생활카드|술사회',
+      ]);
+
+      final restored = Transaction.fromCells(cells);
+      expect(restored.tags, ['미수금생활카드', '술사회']);
+      expect(restored.item, '김밥');
     });
 
     test('item 컬럼이 없는 옛 6컬럼 행도 읽는다(하위호환)', () {
@@ -89,6 +119,32 @@ void main() {
       ]);
       expect(restored.memo, '점심');
       expect(restored.item, '');
+      expect(restored.tags, isEmpty);
+    });
+
+    test('tags 컬럼이 없는 7컬럼 행도 읽는다(하위호환)', () {
+      final restored = Transaction.fromCells([
+        '20260608-001',
+        '2026-06-08',
+        'expense',
+        '12000',
+        'food',
+        '점심',
+        '김밥',
+      ]);
+      expect(restored.item, '김밥');
+      expect(restored.tags, isEmpty);
+    });
+
+    test('encodeTags는 공백 trim·빈 항목 제거 후 | 로 join', () {
+      expect(Transaction.encodeTags(['a', ' b ', '', '  ']), 'a|b');
+      expect(Transaction.encodeTags([]), '');
+    });
+
+    test('decodeTags는 | 로 split·공백 trim·빈 항목 제거', () {
+      expect(Transaction.decodeTags('a|b'), ['a', 'b']);
+      expect(Transaction.decodeTags(' a | | b '), ['a', 'b']);
+      expect(Transaction.decodeTags(''), isEmpty);
     });
 
     test('날짜 포맷은 0을 채워 yyyy-MM-dd로 만든다', () {
