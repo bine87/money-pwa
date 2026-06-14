@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _manWonUnit = false;
 
   /// 거래 목록 복수 선택 모드. true면 탭이 선택 토글로 바뀌고, 상단/하단 바가
-  /// 일괄 작업(태그 변경·다른 장부로 복사)을 제공한다. 길게 눌러 진입한다.
+  /// 일괄 작업(태그 변경·다른 장부로 이동)을 제공한다. 길게 눌러 진입한다.
   bool _selectionMode = false;
 
   /// 선택 모드에서 체크된 거래 id 집합.
@@ -337,7 +337,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (changed == true) await _load();
   }
 
-  // ── 복수 선택 (일괄 태그 변경 · 다른 장부로 복사) ─────────────────────
+  // ── 복수 선택 (일괄 태그 변경 · 다른 장부로 이동) ─────────────────────
 
   /// 현재 화면에서 선택된 거래들(보이는 목록 기준).
   List<Transaction> get _selectedTransactions =>
@@ -530,14 +530,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _toast('$changed건의 태그를 변경했습니다.');
   }
 
-  /// 선택된 거래들을 다른 장부로 복사한다. 대상 장부를 고르고(잠겨 있으면 비번 확인),
-  /// 각 거래를 대상 장부에 새 id로 추가한다. 원본은 그대로 둔다(복사).
-  Future<void> _openCopyToLedger() async {
+  /// 선택된 거래들을 다른 장부로 이동한다. 대상 장부를 고르고(잠겨 있으면 비번 확인),
+  /// 각 거래를 대상 장부에 새 id로 추가한 뒤 원본 장부에서 삭제한다(이동).
+  Future<void> _openMoveToLedger() async {
     final selected = _selectedTransactions;
     if (selected.isEmpty) return;
     final targets = _ledgers.where((l) => l.id != _activeLedgerId).toList();
     if (targets.isEmpty) {
-      _toast('복사할 다른 장부가 없습니다.');
+      _toast('이동할 다른 장부가 없습니다.');
       return;
     }
     final targetId = await showModalBottomSheet<String>(
@@ -551,7 +551,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '${selected.length}건을 복사할 장부',
+                  '${selected.length}건을 이동할 장부',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
@@ -579,13 +579,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final target = _ledgerById(targetId);
     if (target == null) return;
     if (target.hasPassword && !await _askPassword(target)) return;
-    await _copyTransactionsTo(target, selected);
+    await _moveTransactionsTo(target, selected);
   }
 
-  /// [selected] 거래들을 [target] 장부에 복사 저장한다.
+  /// [selected] 거래들을 [target] 장부로 이동한다(대상에 추가 후 원본에서 삭제).
   /// 카테고리는 대상 장부에 같은 id가 있으면 그대로, 없으면 같은 종류의 '미분류'로.
   /// id는 비워서 대상 장부가 날짜 기준으로 새로 매기게 한다(충돌 방지).
-  Future<void> _copyTransactionsTo(
+  Future<void> _moveTransactionsTo(
     Ledger target,
     List<Transaction> selected,
   ) async {
@@ -599,10 +599,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? t.categoryId
           : uncategorizedIdFor(t.type);
       await targetTxns.add(t.copyWith(id: '', categoryId: categoryId));
+      await _txnRepo.delete(t.date.year, t.id);
     }
     if (!mounted) return;
     _exitSelection();
-    _toast('${selected.length}건을 "${target.name}" 장부로 복사했습니다.');
+    await _load();
+    _toast('${selected.length}건을 "${target.name}" 장부로 이동했습니다.');
   }
 
   /// 검색 화면을 연다(활성 장부 한정). 검색 중 거래를 수정·삭제했을 수 있으므로
@@ -1183,7 +1185,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// 복수 선택 모드 하단 작업 바: 태그 변경 · 다른 장부로 복사.
+  /// 복수 선택 모드 하단 작업 바: 태그 변경 · 다른 장부로 이동.
   Widget _buildSelectionActionBar() {
     final enabled = _selectedIds.isNotEmpty;
     return SafeArea(
@@ -1202,9 +1204,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton.icon(
-                onPressed: enabled ? _openCopyToLedger : null,
-                icon: const Icon(Icons.copy_all_outlined),
-                label: const Text('다른 장부로 복사'),
+                onPressed: enabled ? _openMoveToLedger : null,
+                icon: const Icon(Icons.drive_file_move_outlined),
+                label: const Text('다른 장부로 이동'),
               ),
             ),
           ],
