@@ -6,6 +6,7 @@ import '../data/ledger_repository.dart';
 import '../data/sms_bridge.dart';
 import '../data/sms_config_repository.dart';
 import '../models/ledger.dart';
+import '../models/sms_config.dart';
 import 'dialogs.dart';
 import 'sms_settings_screen.dart';
 
@@ -32,6 +33,7 @@ class LedgerScreen extends StatefulWidget {
 
 class _LedgerScreenState extends State<LedgerScreen> {
   List<Ledger> _all = [];
+  Map<String, SmsLedgerConfig> _smsConfigs = {};
   bool _loading = true;
 
   @override
@@ -42,9 +44,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
   Future<void> _load() async {
     final all = await widget.ledgers.load();
+    // 문자 자동 등록이 켜진 장부는 목록에서 다른 아이콘으로 표시한다(Android만 의미).
+    final configs =
+        Platform.isAndroid ? await widget.smsConfig.loadAll() : null;
     if (!mounted) return;
     setState(() {
       _all = all;
+      if (configs != null) _smsConfigs = configs;
       _loading = false;
     });
   }
@@ -131,6 +137,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
         ),
       ),
     );
+    // 설정에서 자동 등록을 켜고/끄고 돌아왔을 수 있으니 아이콘을 새로 읽는다.
+    await _load();
   }
 
   Future<void> _deleteLedger(Ledger ledger) async {
@@ -236,13 +244,23 @@ class _LedgerScreenState extends State<LedgerScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             // 문자 자동 등록 설정은 Android에서만 의미가 있다.
+                            // 자동 등록이 켜져 있으면 채운 아이콘 + 강조색으로 표시한다.
                             if (Platform.isAndroid)
                               IconButton(
-                                icon: const Icon(Icons.sms_outlined),
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  _smsConfigs[ledger.id]?.enabled == true
+                                      ? Icons.sms
+                                      : Icons.sms_outlined,
+                                  color: _smsConfigs[ledger.id]?.enabled == true
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                                ),
                                 tooltip: '문자 자동 등록 설정',
                                 onPressed: () => _openSmsSettings(ledger),
                               ),
                             IconButton(
+                              visualDensity: VisualDensity.compact,
                               icon: Icon(
                                 ledger.hasPassword
                                     ? Icons.lock_reset
@@ -253,11 +271,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
                               onPressed: () => _changePassword(ledger),
                             ),
                             IconButton(
+                              visualDensity: VisualDensity.compact,
                               icon: const Icon(Icons.edit_outlined),
                               tooltip: '이름 수정',
                               onPressed: () => _renameLedger(ledger),
                             ),
                             IconButton(
+                              visualDensity: VisualDensity.compact,
                               icon: const Icon(Icons.delete_outline),
                               tooltip: '삭제',
                               onPressed: _all.length <= 1

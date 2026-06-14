@@ -973,6 +973,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 enabled: !_loading,
                 onSelected: (value) {
                   switch (value) {
+                    case 'today':
+                      _goToMonth(DateTime.now());
+                      break;
                     case 'year':
                       _toggleYearView(!_yearView);
                       break;
@@ -995,6 +998,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   }
                 },
                 itemBuilder: (context) => [
+                  PopupMenuItem<String>(
+                    value: 'today',
+                    enabled: !_locked,
+                    child: const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.today_outlined),
+                      title: Text('오늘로 이동'),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
                   CheckedPopupMenuItem<String>(
                     value: 'year',
                     checked: _yearView,
@@ -1095,6 +1109,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             )
           : null,
+      // 청구·지출·수입 버튼이 나타날 때 기본 스케일 애니메이션을 끈다(즉시 표시).
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _locked
