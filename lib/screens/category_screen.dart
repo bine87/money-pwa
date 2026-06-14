@@ -57,6 +57,41 @@ class _CategoryScreenState extends State<CategoryScreen> {
   List<Category> _childrenOf(String parentId) =>
       _all.where((c) => c.parentId == parentId).toList();
 
+  /// 순서 변경 대상이 되는 형제 그룹(같은 type·parentId, 미분류 제외).
+  /// _all이 정렬돼 있고 where가 순서를 보존하므로 sortOrder 오름차순이다.
+  List<Category> _siblingsOf(Category c) => _all
+      .where((s) =>
+          s.type == c.type &&
+          s.parentId == c.parentId &&
+          !isUncategorizedId(s.id))
+      .toList();
+
+  /// [c]를 형제 그룹 안에서 위(-1)/아래(+1)로 한 칸 옮길 수 있는지.
+  bool _canMove(Category c, int direction) {
+    final siblings = _siblingsOf(c);
+    final index = siblings.indexWhere((s) => s.id == c.id);
+    final target = index + direction;
+    return index >= 0 && target >= 0 && target < siblings.length;
+  }
+
+  /// [c]를 형제 그룹 안에서 위(-1)/아래(+1)로 한 칸 옮긴다.
+  /// 인접 항목과 sortOrder를 맞바꾼 뒤 저장한다.
+  Future<void> _move(Category c, int direction) async {
+    final siblings = _siblingsOf(c);
+    final index = siblings.indexWhere((s) => s.id == c.id);
+    final target = index + direction;
+    if (index < 0 || target < 0 || target >= siblings.length) return;
+
+    final a = siblings[index];
+    final b = siblings[target];
+    final next = _all.map((x) {
+      if (x.id == a.id) return x.copyWith(sortOrder: b.sortOrder);
+      if (x.id == b.id) return x.copyWith(sortOrder: a.sortOrder);
+      return x;
+    }).toList();
+    await _persist(next);
+  }
+
   /// 같은 형제 그룹의 다음 sortOrder(맨 뒤 + 10). 미분류(9999)는 제외.
   int _nextSortOrder(Iterable<Category> siblings) {
     var max = 0;
@@ -253,6 +288,10 @@ class _CategoryScreenState extends State<CategoryScreen> {
             : PopupMenuButton<String>(
                 onSelected: (value) {
                   switch (value) {
+                    case 'up':
+                      _move(parent, -1);
+                    case 'down':
+                      _move(parent, 1);
                     case 'add':
                       _addChild(parent);
                     case 'rename':
@@ -261,10 +300,21 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       _delete(parent);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'add', child: Text('소분류 추가')),
-                  PopupMenuItem(value: 'rename', child: Text('이름 수정')),
-                  PopupMenuItem(value: 'delete', child: Text('삭제')),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'up',
+                    enabled: _canMove(parent, -1),
+                    child: const Text('위로 이동'),
+                  ),
+                  PopupMenuItem(
+                    value: 'down',
+                    enabled: _canMove(parent, 1),
+                    child: const Text('아래로 이동'),
+                  ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(value: 'add', child: Text('소분류 추가')),
+                  const PopupMenuItem(value: 'rename', child: Text('이름 수정')),
+                  const PopupMenuItem(value: 'delete', child: Text('삭제')),
                 ],
               ),
       ),
@@ -275,12 +325,31 @@ class _CategoryScreenState extends State<CategoryScreen> {
           title: Text(child.name),
           trailing: PopupMenuButton<String>(
             onSelected: (value) {
-              if (value == 'rename') _rename(child);
-              if (value == 'delete') _delete(child);
+              switch (value) {
+                case 'up':
+                  _move(child, -1);
+                case 'down':
+                  _move(child, 1);
+                case 'rename':
+                  _rename(child);
+                case 'delete':
+                  _delete(child);
+              }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'rename', child: Text('이름 수정')),
-              PopupMenuItem(value: 'delete', child: Text('삭제')),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'up',
+                enabled: _canMove(child, -1),
+                child: const Text('위로 이동'),
+              ),
+              PopupMenuItem(
+                value: 'down',
+                enabled: _canMove(child, 1),
+                child: const Text('아래로 이동'),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'rename', child: Text('이름 수정')),
+              const PopupMenuItem(value: 'delete', child: Text('삭제')),
             ],
           ),
         ),
