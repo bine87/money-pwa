@@ -15,11 +15,16 @@ class Ledger {
   /// 평문 비밀번호를 그대로 들고 있지 않는다 — 비교는 [LedgerRepository.verify]가 한다.
   final String password;
 
+  /// 메인 화면 좌우 슬라이드로 전환되는 장부에 포함할지 여부.
+  /// 끄면 이 장부는 슬라이드 순환에서 건너뛴다(장부 관리에서 체크로 조정).
+  final bool swipeEnabled;
+
   const Ledger({
     required this.id,
     required this.name,
     required this.sortOrder,
     this.password = '',
+    this.swipeEnabled = true,
   });
 
   /// 이 장부가 비밀번호로 잠겨 있는지.
@@ -32,6 +37,8 @@ class Ledger {
       sortOrder: (json['sortOrder'] as num).toInt(),
       // password는 후속 추가 필드 → 옛 ledgers.json엔 없을 수 있다.
       password: json['password'] as String? ?? '',
+      // swipeEnabled도 후속 추가 필드 → 없으면 기본 포함(true).
+      swipeEnabled: json['swipeEnabled'] as bool? ?? true,
     );
   }
 
@@ -41,15 +48,23 @@ class Ledger {
       'name': name,
       'sortOrder': sortOrder,
       'password': password,
+      'swipeEnabled': swipeEnabled,
     };
   }
 
-  Ledger copyWith({String? id, String? name, int? sortOrder, String? password}) {
+  Ledger copyWith({
+    String? id,
+    String? name,
+    int? sortOrder,
+    String? password,
+    bool? swipeEnabled,
+  }) {
     return Ledger(
       id: id ?? this.id,
       name: name ?? this.name,
       sortOrder: sortOrder ?? this.sortOrder,
       password: password ?? this.password,
+      swipeEnabled: swipeEnabled ?? this.swipeEnabled,
     );
   }
 }

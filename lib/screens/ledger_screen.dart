@@ -125,6 +125,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
     await _load();
   }
 
+  /// 이 장부를 메인 화면 좌우 슬라이드 순환에 포함할지 토글한다.
+  Future<void> _setSwipeEnabled(Ledger ledger, bool enabled) async {
+    await widget.ledgers.setSwipeEnabled(ledger.id, enabled);
+    await _load();
+  }
+
   /// 이 장부의 문자 자동 등록 설정 화면을 연다(Android 전용).
   Future<void> _openSmsSettings(Ledger ledger) async {
     await Navigator.push<void>(
@@ -160,26 +166,15 @@ class _LedgerScreenState extends State<LedgerScreen> {
       }
     }
     if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('장부를 삭제할까요?'),
-        content: Text(
-          '"${ledger.name}" 장부와 그 안의 모든 거래·카테고리가 삭제됩니다.\n'
-          '이 작업은 되돌릴 수 없습니다.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    // 실수 삭제를 막기 위해 "삭제"를 직접 입력해야 확정된다(전체 초기화와 동일).
+    final confirmed = await showTypeToConfirmPrompt(
+      context,
+      title: '장부를 삭제할까요?',
+      message: '"${ledger.name}" 장부와 그 안의 모든 거래·카테고리가 삭제됩니다.\n'
+          '이 작업은 되돌릴 수 없습니다.\n\n'
+          '계속하려면 아래에 "삭제"를 입력하세요.',
+      confirmWord: '삭제',
+      confirmLabel: '삭제',
     );
     if (confirmed != true) return;
     final ok = await widget.ledgers.delete(ledger.id);
@@ -243,6 +238,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            // 좌우 슬라이드 전환 대상에 포함할지 체크.
+                            Tooltip(
+                              message: '좌우 슬라이드 전환에 포함',
+                              child: Checkbox(
+                                visualDensity: VisualDensity.compact,
+                                value: ledger.swipeEnabled,
+                                onChanged: (v) =>
+                                    _setSwipeEnabled(ledger, v ?? false),
+                              ),
+                            ),
                             // 문자 자동 등록 설정은 Android에서만 의미가 있다.
                             // 자동 등록이 켜져 있으면 채운 아이콘 + 강조색으로 표시한다.
                             if (Platform.isAndroid)
@@ -259,30 +264,61 @@ class _LedgerScreenState extends State<LedgerScreen> {
                                 tooltip: '문자 자동 등록 설정',
                                 onPressed: () => _openSmsSettings(ledger),
                               ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: Icon(
-                                ledger.hasPassword
-                                    ? Icons.lock_reset
-                                    : Icons.lock_outline,
-                              ),
-                              tooltip:
-                                  ledger.hasPassword ? '비밀번호 변경' : '비밀번호 설정',
-                              onPressed: () => _changePassword(ledger),
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.edit_outlined),
-                              tooltip: '이름 수정',
-                              onPressed: () => _renameLedger(ledger),
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.delete_outline),
-                              tooltip: '삭제',
-                              onPressed: _all.length <= 1
-                                  ? null
-                                  : () => _deleteLedger(ledger),
+                            // 이름수정·비밀번호·삭제는 버튼이 많아 메뉴로 모았다.
+                            PopupMenuButton<String>(
+                              icon: const Icon(Icons.more_vert),
+                              tooltip: '장부 메뉴',
+                              onSelected: (value) {
+                                switch (value) {
+                                  case 'rename':
+                                    _renameLedger(ledger);
+                                    break;
+                                  case 'password':
+                                    _changePassword(ledger);
+                                    break;
+                                  case 'delete':
+                                    _deleteLedger(ledger);
+                                    break;
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem<String>(
+                                  value: 'rename',
+                                  child: ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    leading: Icon(Icons.edit_outlined),
+                                    title: Text('이름 수정'),
+                                  ),
+                                ),
+                                PopupMenuItem<String>(
+                                  value: 'password',
+                                  child: ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    leading: Icon(
+                                      ledger.hasPassword
+                                          ? Icons.lock_reset
+                                          : Icons.lock_outline,
+                                    ),
+                                    title: Text(
+                                      ledger.hasPassword ? '비밀번호 변경' : '비밀번호 설정',
+                                    ),
+                                  ),
+                                ),
+                                PopupMenuItem<String>(
+                                  value: 'delete',
+                                  enabled: _all.length > 1,
+                                  child: const ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    leading: Icon(Icons.delete_outline,
+                                        color: Colors.red),
+                                    title: Text('삭제',
+                                        style: TextStyle(color: Colors.red)),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),

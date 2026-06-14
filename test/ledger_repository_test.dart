@@ -141,4 +141,18 @@ void main() {
     expect(repo.verify(open, ''), isTrue);
     expect(repo.verify(open, 'anything'), isTrue);
   });
+
+  test('장부는 기본으로 슬라이드 전환 대상이고, setSwipeEnabled로 끄고 켤 수 있다', () async {
+    await repo.ensureInitialized();
+    final l = await repo.add('용돈');
+    expect(l.swipeEnabled, isTrue);
+
+    await repo.setSwipeEnabled(l.id, false);
+    var reloaded = (await repo.load()).firstWhere((x) => x.id == l.id);
+    expect(reloaded.swipeEnabled, isFalse);
+
+    await repo.setSwipeEnabled(l.id, true);
+    reloaded = (await repo.load()).firstWhere((x) => x.id == l.id);
+    expect(reloaded.swipeEnabled, isTrue);
+  });
 }

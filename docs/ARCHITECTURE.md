@@ -50,9 +50,9 @@ lib/
 ├── sms/
 │   └── card_sms_parser.dart          CardSmsParser: 카드 승인 SMS→금액(누적 제외)·날짜(MM/DD)·가맹점 추출(순수 함수)
 └── screens/                          화면 위젯
-    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 잠긴 장부면 잠금 화면. 검색/카테고리 관리/백업 진입
+    ├── home_screen.dart              메인: 활성 장부의 월별 요약 + 거래 목록 + FAB. AppBar 제목 탭 → 장부 선택(드래그로 순서 변경)/관리 메뉴. 본문 좌우 슬라이드로 이전/다음 장부 전환(애니메이션 없음, swipeEnabled 장부만 순환). 잠긴 장부면 잠금 화면. 검색/카테고리 관리/백업 진입
     ├── search_screen.dart            검색: 활성 장부에서 항목·금액(범위)·메모를 AND/OR로, 기간(이번달/최근1년/전체) 안에서 찾아 목록 표시(탭→수정)
-    ├── ledger_screen.dart            장부 관리: 추가·이름수정·삭제(마지막 한 개 보호, 잠긴 장부는 비번 확인). promptNewLedger 공용 다이얼로그(이름+비번)
+    ├── ledger_screen.dart            장부 관리: 추가(AppBar +). 행별 [슬라이드 포함 체크박스·문자설정(Android)·⋮메뉴]. ⋮메뉴에 이름수정·비밀번호·삭제를 모음(마지막 한 개 보호, 잠긴 장부는 비번 확인, 삭제는 "삭제" 입력 확인). promptNewLedger 공용 다이얼로그(이름+비번)
     ├── category_screen.dart          카테고리 관리: 대분류/소분류 추가·이름수정·삭제 (활성 장부 범위)
     ├── sms_settings_screen.dart      장부별 문자 자동 등록 설정(켬/끔·white/black·발신자필터). Android에서만 ledger_screen에 노출
     ├── transaction_form_screen.dart  거래 추가/수정/삭제 폼 (카테고리는 단일 필드 → 시트에서 대분류→소분류 선택)
@@ -90,7 +90,12 @@ lib/
 - **장부 순서 변경**: 장부 선택 시트(`_openLedgerMenu`)에서 항목을 드래그(드래그 핸들)해 순서를
   바꾼다. `LedgerRepository.reorder(orderedIds)`가 sortOrder를 10 단위로 재할당해 저장한다.
   새 장부 추가는 시트가 아니라 "장부 관리…"(LedgerScreen)에서만 한다.
+- **장부 슬라이드 전환**: 메인 화면 본문을 좌우로 밀면 이전/다음 장부로 즉시 전환된다
+  (애니메이션 없음, 선택 모드에선 비활성). `swipeEnabled=true`인 장부만 순환하며 끝에서
+  반대편으로 돈다. 장부별 `swipeEnabled`는 장부 관리 화면의 행별 체크박스로 켜고 끄고,
+  `LedgerRepository.setSwipeEnabled`가 ledgers.json에 저장한다(후속 필드 → 옛 파일은 true).
 - 장부 삭제는 그 데이터 폴더째 지운다(되돌릴 수 없음). 마지막 한 개 장부는 삭제 불가.
+  실수 삭제를 막기 위해 전체 초기화처럼 "삭제"를 직접 입력해야 확정된다(showTypeToConfirmPrompt).
 - **장부 비밀번호(잠금)**: 장부 생성 시 비밀번호를 넣을 수 있다(비우면 잠금 없음).
   - 저장: `Ledger.password`에 **XOR 난독화 후 base64**(`Secret`, 하드코딩 키)로 둔다.
     평문을 그대로 들고 있지 않을 뿐 **강한 암호화가 아니다** — 진짜 보호는 백업 zip의 AES-256.
@@ -108,7 +113,7 @@ money_data/
 │   └── <ledgerId>/
 │       ├── transactions/<year>.csv    연도별 거래. 첫 줄은 헤더
 │       └── categories.json            카테고리 목록(없으면 기본값으로 자동 생성)
-├── ledgers.json                       장부 목록(id·name·sortOrder·password[XOR 난독화])
+├── ledgers.json                       장부 목록(id·name·sortOrder·password[XOR 난독화]·swipeEnabled)
 └── settings.json                      activeLedgerId 등
 ```
 - **복원 전 안전백업**은 `money_data/` 바깥, 형제 디렉토리 `money_safety_backups/`에

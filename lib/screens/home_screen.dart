@@ -231,6 +231,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _load();
   }
 
+  /// 좌우 슬라이드로 이전/다음 장부로 전환한다([delta]=+1 다음, -1 이전).
+  /// 슬라이드 대상(swipeEnabled)만 순환하고, 끝에서 반대편으로 돌아온다.
+  /// 잠긴 장부면 _switchLedger가 비밀번호를 확인한다(애니메이션 없음).
+  void _swipeLedger(int delta) {
+    final swipeable = _ledgers.where((l) => l.swipeEnabled).toList();
+    if (swipeable.length < 2) return;
+    final cur = swipeable.indexWhere((l) => l.id == _activeLedgerId);
+    // 활성 장부가 슬라이드 대상이 아니면 방향에 따라 양 끝에서 시작한다.
+    final base = cur < 0 ? (delta > 0 ? -1 : 0) : cur;
+    final next = (base + delta) % swipeable.length;
+    final target = swipeable[(next + swipeable.length) % swipeable.length];
+    if (target.id == _activeLedgerId) return;
+    _switchLedger(target.id);
+  }
+
   /// 잠금 화면에서 활성 장부의 비밀번호를 물어 맞으면 잠금을 해제하고 로드한다.
   Future<void> _promptUnlock(Ledger ledger) async {
     if (await _askPassword(ledger)) {
@@ -1163,7 +1178,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? const Center(child: CircularProgressIndicator())
           : _locked
               ? _buildLocked()
-              : Center(
+              : GestureDetector(
+                  // 좌우로 휙 밀면 이전/다음 장부로 전환한다(애니메이션 없음).
+                  // 선택 모드에서는 슬라이드 전환을 막는다.
+                  onHorizontalDragEnd: _selectionMode
+                      ? null
+                      : (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v < -200) {
+                            _swipeLedger(1); // 왼쪽으로 밀기 → 다음 장부
+                          } else if (v > 200) {
+                            _swipeLedger(-1); // 오른쪽으로 밀기 → 이전 장부
+                          }
+                        },
+                  child: Center(
                   // 데스크톱 등 넓은 창에서 내용이 과하게 늘어나지 않도록 폭을 제한한다.
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 600),
@@ -1194,6 +1222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         if (_selectionMode) _buildSelectionActionBar(),
                       ],
                     ),
+                  ),
                   ),
                 ),
       ),

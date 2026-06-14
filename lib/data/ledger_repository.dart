@@ -152,6 +152,15 @@ class LedgerRepository {
     await save(ledgers);
   }
 
+  /// 메인 화면 좌우 슬라이드 순환에 이 장부를 포함할지 설정한다.
+  Future<void> setSwipeEnabled(String id, bool enabled) async {
+    final ledgers = await load();
+    final index = ledgers.indexWhere((l) => l.id == id);
+    if (index < 0) return;
+    ledgers[index] = ledgers[index].copyWith(swipeEnabled: enabled);
+    await save(ledgers);
+  }
+
   /// 장부의 비밀번호를 [plain]으로 설정한다(난독화해 저장).
   /// 빈 문자열이면 잠금을 해제한다(비밀번호 추가·변경·삭제를 모두 처리).
   Future<void> setPassword(String id, String plain) async {
