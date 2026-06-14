@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../data/recent_category_store.dart';
+import '../data/tag_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
@@ -50,6 +51,13 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   bool _saving = false;
 
   late final RecentCategoryStore _recentStore;
+  late final TagRepository _tagRepo;
+
+  /// 이 거래에 부착된 태그.
+  List<String> _selectedTags = [];
+
+  /// 장부별 즐겨찾기 태그(태그 추가 시트에서 보여준다).
+  List<String> _favoriteTags = [];
 
   /// 구분별 최근 사용 카테고리 id. 추가 모드에서 기본 선택을 채우는 데 쓴다.
   Map<String, String> _recentByType = {};
@@ -63,6 +71,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   void initState() {
     super.initState();
     _recentStore = RecentCategoryStore(widget.transactions.paths);
+    _tagRepo = TagRepository(widget.transactions.paths);
     final existing = widget.existing;
     if (existing != null) {
       _date = existing.date;
@@ -70,6 +79,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       _itemController.text = existing.item;
       _amountController.text = formatThousands(existing.amount);
       _memoController.text = existing.memo;
+      _selectedTags = List.of(existing.tags);
       _applyCategoryId(existing.categoryId);
     } else {
       _type = widget.initialType;
@@ -77,6 +87,14 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     _ensureSelection();
     // 추가 모드: 최근 사용한 카테고리를 비동기로 불러와 기본 선택에 반영한다.
     if (!_isEdit) _loadRecent();
+    _loadFavoriteTags();
+  }
+
+  /// 즐겨찾기 태그를 비동기로 불러온다.
+  Future<void> _loadFavoriteTags() async {
+    final tags = await _tagRepo.load();
+    if (!mounted) return;
+    setState(() => _favoriteTags = tags);
   }
 
   /// 최근 카테고리 기록을 읽어, 사용자가 아직 직접 고르지 않았다면 반영한다.
@@ -185,6 +203,23 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     }
   }
 
+  /// 태그 추가 시트를 연다. 닫히면 선택 태그를 갱신하고 즐겨찾기를 재로드한다.
+  Future<void> _pickTags() async {
+    final result = await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _TagPicker(
+        tagRepo: _tagRepo,
+        selected: List.of(_selectedTags),
+        favorites: List.of(_favoriteTags),
+      ),
+    );
+    if (!mounted) return;
+    if (result != null) setState(() => _selectedTags = result);
+    // 시트 안에서 즐겨찾기를 추가/삭제했을 수 있으니 다시 읽는다.
+    _loadFavoriteTags();
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -220,6 +255,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           categoryId: categoryId,
           memo: memo,
           item: item,
+          tags: _selectedTags,
         ),
       );
     } else if (existing.date.year == _date.year) {
@@ -232,6 +268,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           categoryId: categoryId,
           memo: memo,
           item: item,
+          tags: _selectedTags,
         ),
       );
     } else {
@@ -246,6 +283,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           categoryId: categoryId,
           memo: memo,
           item: item,
+          tags: _selectedTags,
         ),
       );
     }
@@ -362,6 +400,13 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     labelText: '메모 (선택)',
                     border: OutlineInputBorder(),
                   ),
+                ),
+                const SizedBox(height: 16),
+                _TagField(
+                  tags: _selectedTags,
+                  onAdd: _pickTags,
+                  onDeleted: (tag) =>
+                      setState(() => _selectedTags.remove(tag)),
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
@@ -517,5 +562,248 @@ class _CategoryPickerState extends State<_CategoryPicker> {
         ),
       ),
     ];
+  }
+}
+
+/// 거래에 부착된 태그를 칩으로 보여주고, "태그 추가" 버튼으로 시트를 연다.
+class _TagField extends StatelessWidget {
+  const _TagField({
+    required this.tags,
+    required this.onAdd,
+    required this.onDeleted,
+  });
+
+  final List<String> tags;
+  final VoidCallback onAdd;
+  final void Function(String tag) onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in tags)
+                  Chip(
+                    label: Text(tag),
+                    onDeleted: () => onDeleted(tag),
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+          ),
+        OutlinedButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.label_outline),
+          label: const Text('태그 추가'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 태그 추가 시트.
+///
+/// 상단에서 직접 입력해 태그를 달 수 있고, "자주 쓰는 태그"의 즐겨찾기를 탭해
+/// 토글한다. 연필 아이콘으로 편집 모드에 들어가면 즐겨찾기를 추가·삭제할 수 있고
+/// (즉시 [TagRepository]에 저장), 닫으면 갱신된 거래 태그 목록을 돌려준다.
+class _TagPicker extends StatefulWidget {
+  const _TagPicker({
+    required this.tagRepo,
+    required this.selected,
+    required this.favorites,
+  });
+
+  final TagRepository tagRepo;
+
+  /// 시트를 열 때 거래에 이미 달려 있던 태그.
+  final List<String> selected;
+
+  /// 시트를 열 때의 즐겨찾기 목록.
+  final List<String> favorites;
+
+  @override
+  State<_TagPicker> createState() => _TagPickerState();
+}
+
+class _TagPickerState extends State<_TagPicker> {
+  final _inputController = TextEditingController();
+  late List<String> _selected;
+  late List<String> _favorites;
+
+  /// 즐겨찾기 편집 모드(칩에 삭제 버튼 + 즐겨찾기 추가 노출).
+  bool _editing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = List.of(widget.selected);
+    _favorites = List.of(widget.favorites);
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    super.dispose();
+  }
+
+  /// 직접 입력한 텍스트를 거래 태그에 추가한다.
+  void _addTyped() {
+    final tag = _inputController.text.trim();
+    if (tag.isEmpty) return;
+    setState(() {
+      if (!_selected.contains(tag)) _selected.add(tag);
+      _inputController.clear();
+    });
+  }
+
+  void _toggle(String tag) {
+    setState(() {
+      if (_selected.contains(tag)) {
+        _selected.remove(tag);
+      } else {
+        _selected.add(tag);
+      }
+    });
+  }
+
+  /// 즐겨찾기 한 개를 삭제한다(즉시 저장).
+  Future<void> _removeFavorite(String tag) async {
+    final updated = await widget.tagRepo.remove(tag);
+    if (!mounted) return;
+    setState(() => _favorites = updated);
+  }
+
+  /// 즐겨찾기 추가 다이얼로그를 띄운다(즉시 저장).
+  Future<void> _addFavorite() async {
+    final controller = TextEditingController();
+    final tag = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('즐겨찾기 태그 추가'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '태그 이름'),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('추가'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final trimmed = (tag ?? '').trim();
+    if (trimmed.isEmpty) return;
+    final updated = await widget.tagRepo.add(trimmed);
+    if (!mounted) return;
+    setState(() => _favorites = updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        // 키보드에 가리지 않도록 입력 영역 아래에 여백을 둔다.
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 8,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('태그 추가', style: TextStyle(fontSize: 16)),
+                ),
+                IconButton(
+                  onPressed: () => setState(() => _editing = !_editing),
+                  icon: Icon(_editing ? Icons.check : Icons.edit_outlined),
+                  tooltip: _editing ? '편집 완료' : '즐겨찾기 편집',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _inputController,
+                    decoration: const InputDecoration(
+                      hintText: '태그 직접 입력',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _addTyped(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _addTyped, child: const Text('추가')),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Text('자주 쓰는 태그'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in _favorites)
+                  _editing
+                      ? Chip(
+                          label: Text(tag),
+                          onDeleted: () => _removeFavorite(tag),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        )
+                      : FilterChip(
+                          label: Text(tag),
+                          selected: _selected.contains(tag),
+                          onSelected: (_) => _toggle(tag),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                if (_editing)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: const Text('즐겨찾기 추가'),
+                    onPressed: _addFavorite,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, _selected),
+                child: const Text('완료'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

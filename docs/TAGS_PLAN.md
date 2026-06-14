@@ -53,7 +53,7 @@
 
 ---
 
-## STEP 3 — 거래 추가/수정 화면: 태그 입력
+## STEP 3 — 거래 추가/수정 화면: 태그 입력 ✅ (완료)
 
 **파일:** `lib/screens/transaction_form_screen.dart`
 
@@ -128,7 +128,7 @@
 | `lib/models/transaction.dart` | tags 필드 + CSV 인코딩/디코딩, 하위호환 | 1 |
 | `lib/data/app_paths.dart` | `tagsFile` 경로 | 2 |
 | `lib/data/tag_repository.dart` | 신규 — 장부별 즐겨찾기 저장소 + 기본값 | 2 |
-| `lib/screens/transaction_form_screen.dart` | 태그 입력 필드 + `_TagPicker` | 3 |
+| `lib/screens/transaction_form_screen.dart` | 태그 입력 필드 + `_TagPicker` ✅ | 3 |
 | `lib/screens/home_screen.dart` | 내역 태그 칩 | 4 |
 | `lib/models/search_query.dart` | tags 필터 | 5 |
 | `lib/screens/search_screen.dart` | 태그 선택기 · 합계 · 선택/일괄변경 | 4,5,6,7 |
