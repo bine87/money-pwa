@@ -36,6 +36,13 @@ class Csv {
   /// CSV 문자열 전체를 행(셀 리스트의 리스트)으로 디코딩한다.
   /// 빈 줄(마지막 줄바꿈 뒤 등)은 무시한다.
   static List<List<String>> decode(String text) {
+    // 문자를 코드유닛(int)으로 비교한다. text[i]는 한 글자마다 1글자 String을
+    // 새로 할당하므로, 큰 파일에서 핫패스인 디코딩 비용을 줄이려고 codeUnitAt을 쓴다.
+    const quote = 0x22; // "
+    const comma = 0x2C; // ,
+    const cr = 0x0D; // \r
+    const lf = 0x0A; // \n
+
     final rows = <List<String>>[];
     var cells = <String>[];
     final cell = StringBuffer();
@@ -56,38 +63,38 @@ class Csv {
       cellStarted = false;
     }
 
-    for (var i = 0; i < text.length; i++) {
-      final ch = text[i];
+    final length = text.length;
+    for (var i = 0; i < length; i++) {
+      final ch = text.codeUnitAt(i);
       if (inQuotes) {
-        if (ch == '"') {
-          final next = i + 1 < text.length ? text[i + 1] : '';
-          if (next == '"') {
-            cell.write('"');
+        if (ch == quote) {
+          if (i + 1 < length && text.codeUnitAt(i + 1) == quote) {
+            cell.writeCharCode(quote);
             i++; // 이스케이프된 따옴표 건너뛰기
           } else {
             inQuotes = false;
           }
         } else {
-          cell.write(ch);
+          cell.writeCharCode(ch);
         }
         continue;
       }
 
       switch (ch) {
-        case '"':
+        case quote:
           inQuotes = true;
           cellStarted = true;
-        case ',':
+        case comma:
           endCell();
           cellStarted = true;
-        case '\r':
+        case cr:
           // \r\n / \r 모두 한 줄 끝으로 처리. 뒤따르는 \n은 건너뛴다.
           endRow();
-          if (i + 1 < text.length && text[i + 1] == '\n') i++;
-        case '\n':
+          if (i + 1 < length && text.codeUnitAt(i + 1) == lf) i++;
+        case lf:
           endRow();
         default:
-          cell.write(ch);
+          cell.writeCharCode(ch);
           cellStarted = true;
       }
     }

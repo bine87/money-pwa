@@ -118,6 +118,55 @@ void main() {
       expect(loaded.single.id, b.id);
     });
 
+    test('deleteMany는 한 해에서 여러 id를 한 번에 지운다', () async {
+      final a = await repo.add(draft());
+      final b = await repo.add(draft(memo: '저녁'));
+      final c = await repo.add(draft(memo: '간식'));
+      await repo.deleteMany(2026, {a.id, c.id});
+      final loaded = await repo.load(2026);
+      expect(loaded.single.id, b.id);
+    });
+
+    test('deleteMany는 빈 집합이면 아무것도 안 한다', () async {
+      await repo.add(draft());
+      await repo.deleteMany(2026, {});
+      expect((await repo.load(2026)).length, 1);
+    });
+
+    test('updateMany는 여러 거래를 한 번에 교체한다', () async {
+      final a = await repo.add(draft());
+      final b = await repo.add(draft(memo: '저녁'));
+      await repo.updateMany(2026, [
+        a.copyWith(amount: 5000),
+        b.copyWith(amount: 7000),
+      ]);
+      final loaded = await repo.load(2026);
+      final byId = {for (final t in loaded) t.id: t};
+      expect(byId[a.id]!.amount, 5000);
+      expect(byId[b.id]!.amount, 7000);
+    });
+
+    test('updateMany는 그 해에 없는 id는 무시한다', () async {
+      final a = await repo.add(draft());
+      await repo.updateMany(2026, [
+        a.copyWith(amount: 5000),
+        draft(id: '20260608-999', amount: 999),
+      ]);
+      final loaded = await repo.load(2026);
+      expect(loaded.single.amount, 5000);
+    });
+
+    test('addMany는 같은 날짜에 이어지는 순번을 매긴다', () async {
+      final existing = await repo.add(draft());
+      final saved = await repo.addMany(2026, [
+        draft(memo: '저녁'),
+        draft(memo: '간식'),
+      ]);
+      expect(existing.id, '20260608-001');
+      expect(saved.map((t) => t.id), ['20260608-002', '20260608-003']);
+      expect((await repo.load(2026)).length, 3);
+    });
+
     test('years는 파일이 있는 연도를 오름차순으로 돌려준다', () async {
       await repo.add(draft(date: DateTime(2027, 1, 1)));
       await repo.add(draft(date: DateTime(2025, 1, 1)));

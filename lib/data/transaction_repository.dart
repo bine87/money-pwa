@@ -120,6 +120,53 @@ class TransactionRepository {
     await _save(year, list);
   }
 
+  /// 같은 해의 거래 여러 건을 한 번에 삭제한다.
+  /// 단건 delete를 반복하면 건마다 파일을 다시 읽고 쓰지만, 이 메서드는
+  /// 연도 파일을 **한 번만 읽고 한 번만 쓴다**(일괄 삭제용).
+  Future<void> deleteMany(int year, Set<String> ids) async {
+    if (ids.isEmpty) return;
+    final list = await load(year);
+    final before = list.length;
+    list.removeWhere((e) => ids.contains(e.id));
+    if (list.length != before) await _save(year, list);
+  }
+
+  /// 같은 해의 거래 여러 건을 한 번에 교체한다(파일을 한 번만 읽고 한 번만 쓴다).
+  /// [updated]의 각 거래는 연도가 [year]와 같고 같은 id가 이미 그 해에 있어야 한다.
+  /// 일괄 태그 변경 등에 쓴다.
+  Future<void> updateMany(int year, List<Transaction> updated) async {
+    if (updated.isEmpty) return;
+    final list = await load(year);
+    final indexById = {for (var i = 0; i < list.length; i++) list[i].id: i};
+    var dirty = false;
+    for (final t in updated) {
+      final index = indexById[t.id];
+      if (index != null) {
+        list[index] = t;
+        dirty = true;
+      }
+    }
+    if (dirty) await _save(year, list);
+  }
+
+  /// 여러 거래를 한 해 파일에 한 번에 추가한다(파일을 한 번만 읽고 한 번만 쓴다).
+  /// id가 빈 거래는 날짜 기준으로 순번을 새로 매긴다. 같은 날짜가 여럿이면
+  /// 방금 매긴 순번까지 반영해 이어지는 순번을 부여한다.
+  /// 모든 거래의 연도는 [year]와 같아야 한다. 저장된(=id 확정) 거래들을 돌려준다.
+  Future<List<Transaction>> addMany(int year, List<Transaction> drafts) async {
+    if (drafts.isEmpty) return const [];
+    final existing = await load(year);
+    final saved = <Transaction>[];
+    for (final draft in drafts) {
+      final id = draft.id.isEmpty ? _nextId(existing, draft.date) : draft.id;
+      final t = draft.copyWith(id: id);
+      existing.add(t); // 다음 _nextId가 방금 부여한 순번을 보도록 즉시 반영
+      saved.add(t);
+    }
+    await _save(year, existing);
+    return saved;
+  }
+
   Future<void> _save(int year, List<Transaction> transactions) async {
     final rows = <List<String>>[
       Transaction.csvHeader,

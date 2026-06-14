@@ -81,6 +81,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// `_priorYearsBalance + 올해 그 달까지의 합`이라, 달 이동 시 디스크 접근 없이 계산한다.
   int _balance = 0;
 
+  /// 화면에 보여줄 거래(최신순 정렬). `_yearTransactions`/`_month`/`_yearView`가
+  /// 바뀔 때만 `_refreshDerived`로 다시 계산해 캐시한다. build·선택 토글마다
+  /// where+sort를 다시 돌지 않으려고 getter가 아니라 필드로 둔다.
+  List<Transaction> _visible = [];
+
   bool _loading = true;
 
   /// 활성 장부가 비밀번호로 잠겨 있고 아직 해제되지 않은 상태.
@@ -291,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _categoryById = {for (final c in categories) c.id: c};
       _yearTransactions = transactions;
       _priorYearsBalance = priorBalance;
-      _balance = priorBalance + _sumThroughMonth(transactions, _balanceMonth);
+      _refreshDerived();
       _loading = false;
     });
   }
@@ -299,13 +304,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 잔액을 계산할 기준 달. 올해 보기에서는 12월(연말)까지 누적한다.
   int get _balanceMonth => _yearView ? 12 : _month.month;
 
-  /// 표시 중인 달(또는 연도)이 바뀌었을 때 잔액만 다시 계산한다.
-  /// 같은 연도 안에서는 디스크 접근 없이 캐시된 값으로 즉시 계산한다.
-  void _refreshBalance() {
-    setState(() {
-      _balance =
-          _priorYearsBalance + _sumThroughMonth(_yearTransactions, _balanceMonth);
+  /// 표시 목록(_visible)과 잔액(_balance)을 캐시된 `_yearTransactions`로 다시 계산한다.
+  /// 디스크 접근이 필요 없는 달/보기 전환에서 쓴다. (setState 안에서 호출할 것)
+  void _refreshDerived() {
+    _recomputeVisible();
+    _balance =
+        _priorYearsBalance + _sumThroughMonth(_yearTransactions, _balanceMonth);
+  }
+
+  /// 화면에 보여줄 거래를 최신 날짜순으로 추려 `_visible`에 캐시한다.
+  /// 올해 보기면 그 해 전체, 아니면 현재 달만.
+  void _recomputeVisible() {
+    final list = _yearView
+        ? List<Transaction>.of(_yearTransactions)
+        : _yearTransactions
+            .where(
+              (t) => t.date.year == _month.year && t.date.month == _month.month,
+            )
+            .toList();
+    list.sort((a, b) {
+      final byDate = b.date.compareTo(a.date);
+      return byDate != 0 ? byDate : b.id.compareTo(a.id);
     });
+    _visible = list;
   }
 
   /// 올해 거래([_yearTransactions]) 중 [month]월 말일까지의 (수입−지출)을 더한다.
@@ -357,7 +378,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 현재 화면에서 선택된 거래들(보이는 목록 기준).
   List<Transaction> get _selectedTransactions =>
-      _visibleTransactions.where((t) => _selectedIds.contains(t.id)).toList();
+      _visible.where((t) => _selectedIds.contains(t.id)).toList();
 
   /// 거래를 길게 누르면 복수 선택 모드로 들어가고 그 거래를 먼저 선택한다.
   void _enterSelection(Transaction t) {
@@ -527,6 +548,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Set<String> toRemove,
     Set<String> toAdd,
   ) async {
+    // 연도별로 모아 한 번에 교체한다(파일을 연도당 한 번만 읽고 쓴다).
+    final byYear = <int, List<Transaction>>{};
     var changed = 0;
     for (final t in selected) {
       final next = t.tags.where((x) => !toRemove.contains(x)).toList();
@@ -537,8 +560,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (next.length == t.tags.length && next.every(t.tags.contains)) {
         continue;
       }
-      await _txnRepo.update(t.copyWith(tags: next));
+      (byYear[t.date.year] ??= []).add(t.copyWith(tags: next));
       changed++;
+    }
+    for (final entry in byYear.entries) {
+      await _txnRepo.updateMany(entry.key, entry.value);
     }
     if (!mounted) return;
     _exitSelection();
@@ -573,8 +599,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (confirmed != true) return;
+    // 연도별로 모아 한 번에 삭제한다(파일을 연도당 한 번만 읽고 쓴다).
+    final byYear = <int, Set<String>>{};
     for (final t in selected) {
-      await _txnRepo.delete(t.date.year, t.id);
+      (byYear[t.date.year] ??= {}).add(t.id);
+    }
+    for (final entry in byYear.entries) {
+      await _txnRepo.deleteMany(entry.key, entry.value);
     }
     if (!mounted) return;
     _exitSelection();
@@ -658,12 +689,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final targetTxns = TransactionRepository(lp);
     final targetCatIds =
         (await CategoryRepository(lp).load()).map((c) => c.id).toSet();
+
+    // 대상 장부에 연도별로 한 번에 추가한다(파일을 연도당 한 번만 읽고 쓴다).
+    final addByYear = <int, List<Transaction>>{};
     for (final t in selected) {
       final categoryId = targetCatIds.contains(t.categoryId)
           ? t.categoryId
           : uncategorizedIdFor(t.type);
-      await targetTxns.add(t.copyWith(id: '', categoryId: categoryId));
-      await _txnRepo.delete(t.date.year, t.id);
+      // id는 비워서 대상 장부가 날짜 기준으로 새로 매기게 한다(충돌 방지).
+      (addByYear[t.date.year] ??= [])
+          .add(t.copyWith(id: '', categoryId: categoryId));
+    }
+    for (final entry in addByYear.entries) {
+      await targetTxns.addMany(entry.key, entry.value);
+    }
+
+    // 원본 장부에서 연도별로 한 번에 삭제한다.
+    final delByYear = <int, Set<String>>{};
+    for (final t in selected) {
+      (delByYear[t.date.year] ??= {}).add(t.id);
+    }
+    for (final entry in delByYear.entries) {
+      await _txnRepo.deleteMany(entry.key, entry.value);
     }
     _toast('${selected.length}건을 "${target.name}" 장부로 이동했습니다.');
   }
@@ -905,8 +952,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _yearView = value;
       _selectionMode = false;
       _selectedIds.clear();
+      _refreshDerived();
     });
-    _refreshBalance();
   }
 
   /// 표시 중인 달을 [target]의 연·월로 옮긴다(day는 무시).
@@ -923,7 +970,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (yearChanged) {
       _load();
     } else {
-      _refreshBalance();
+      setState(_refreshDerived);
     }
   }
 
@@ -936,23 +983,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       lastDate: DateTime(2100),
     );
     if (picked != null) _goToMonth(picked);
-  }
-
-  /// 화면에 보여줄 거래를 최신 날짜순으로 추려낸다.
-  /// 올해 보기면 그 해 전체, 아니면 현재 달만.
-  List<Transaction> get _visibleTransactions {
-    final list = _yearView
-        ? List<Transaction>.of(_yearTransactions)
-        : _yearTransactions
-            .where(
-              (t) => t.date.year == _month.year && t.date.month == _month.month,
-            )
-            .toList();
-    list.sort((a, b) {
-      final byDate = b.date.compareTo(a.date);
-      return byDate != 0 ? byDate : b.id.compareTo(a.id);
-    });
-    return list;
   }
 
   /// 거래 목록에 보여줄 카테고리 라벨. 소분류면 "대분류 · 소분류"로 표시한다.
@@ -1213,7 +1243,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         _SummaryBar(
-                          transactions: _visibleTransactions,
+                          transactions: _visible,
                           balance: _balance,
                           manWon: _manWonUnit,
                         ),
@@ -1231,7 +1261,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 복수 선택 모드의 AppBar: 닫기 · 선택 건수 · 전체 선택/해제.
   PreferredSizeWidget _selectionAppBar() {
-    final visible = _visibleTransactions;
+    final visible = _visible;
     final allSelected =
         visible.isNotEmpty && _selectedIds.length == visible.length;
     return AppBar(
@@ -1329,7 +1359,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildList() {
-    final transactions = _visibleTransactions;
+    final transactions = _visible;
     if (transactions.isEmpty) {
       return Center(
         child: Text(_yearView ? '올해 거래가 없습니다.' : '이 달의 거래가 없습니다.',
