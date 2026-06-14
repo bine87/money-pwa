@@ -83,7 +83,7 @@
 
 ---
 
-## STEP 5 — 검색에서 태그 필터
+## STEP 5 — 검색에서 태그 필터 ✅ (완료)
 
 **파일:** `lib/models/search_query.dart`, `lib/screens/search_screen.dart`
 
@@ -130,7 +130,7 @@
 | `lib/data/tag_repository.dart` | 신규 — 장부별 즐겨찾기 저장소 + 기본값 | 2 |
 | `lib/screens/transaction_form_screen.dart` | 태그 입력 필드 + `_TagPicker` ✅ | 3 |
 | `lib/screens/home_screen.dart` | 내역 태그 칩 ✅ | 4 |
-| `lib/models/search_query.dart` | tags 필터 | 5 |
+| `lib/models/search_query.dart` | tags 필터 ✅ | 5 |
 | `lib/screens/search_screen.dart` | 태그 선택기 · 합계 · 선택/일괄변경 | 4,5,6,7 |
 | `test/*` | 모델/검색/저장소 테스트 | 1,2,5,7 |
 

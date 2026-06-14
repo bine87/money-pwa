@@ -13,6 +13,7 @@ enum SearchPeriod { thisMonth, lastYear, all }
 ///   둘 다 null이면 금액 조건은 사용하지 않는다.
 /// - **카테고리**: [categoryIds]에 든 categoryId만 통과. 비어 있으면(미지정) 모든
 ///   카테고리를 대상으로 본다. 대분류를 고르면 그 소분류 id들까지 펼쳐 담아 넘긴다.
+/// - **태그**: [tags] 중 어느 하나라도 거래의 태그에 들면 통과. 비어 있으면 사용 안 함.
 /// - **결합**: 사용 중인 조건들을 [combine](AND/OR)로 묶는다. 그래서 카테고리도
 ///   AND면 다른 조건과 함께 만족해야 하고, OR면 그 카테고리 거래는 모두 통과한다.
 ///
@@ -23,6 +24,7 @@ class SearchQuery {
   final int? amountMin;
   final int? amountMax;
   final Set<String> categoryIds;
+  final Set<String> tags;
   final SearchCombine combine;
   final SearchPeriod period;
 
@@ -32,6 +34,7 @@ class SearchQuery {
     this.amountMin,
     this.amountMax,
     this.categoryIds = const {},
+    this.tags = const {},
     this.combine = SearchCombine.and,
     this.period = SearchPeriod.lastYear,
   });
@@ -40,9 +43,11 @@ class SearchQuery {
   bool get _hasMemo => memo.trim().isNotEmpty;
   bool get _hasAmount => amountMin != null || amountMax != null;
   bool get _hasCategory => categoryIds.isNotEmpty;
+  bool get _hasTags => tags.isNotEmpty;
 
   /// 기간을 빼고, 실제로 사용 중인 검색 조건이 하나라도 있는지.
-  bool get hasCriteria => _hasItem || _hasMemo || _hasAmount || _hasCategory;
+  bool get hasCriteria =>
+      _hasItem || _hasMemo || _hasAmount || _hasCategory || _hasTags;
 
   /// [period]가 가리키는 날짜 구간 (from, to) — 양끝 포함, [now] 기준.
   /// 저장소에서 이 구간의 거래만 읽어오는 데 쓴다.
@@ -81,6 +86,10 @@ class SearchQuery {
     }
     if (_hasCategory) {
       checks.add(categoryIds.contains(t.categoryId));
+    }
+    if (_hasTags) {
+      // 거래의 태그 중 어느 하나라도 선택한 태그에 들면 통과.
+      checks.add(t.tags.any(tags.contains));
     }
     return combine == SearchCombine.and
         ? checks.every((c) => c)

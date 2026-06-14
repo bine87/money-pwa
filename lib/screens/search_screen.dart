@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../colors.dart';
 import '../format.dart';
+import '../data/tag_repository.dart';
 import '../data/transaction_repository.dart';
 import '../models/category.dart';
 import '../models/search_query.dart';
@@ -40,6 +41,13 @@ class _SearchScreenState extends State<SearchScreen> {
   /// 사용자가 고른 카테고리 id(대분류·소분류 섞여 있을 수 있다). 비어 있으면 전체.
   final Set<String> _selectedCategoryIds = {};
 
+  /// 사용자가 고른 태그. 비어 있으면 태그 조건 미사용.
+  final Set<String> _selectedTags = {};
+
+  /// 장부별 즐겨찾기 태그(태그 선택기에 보여줄 후보).
+  late final TagRepository _tagRepo = TagRepository(widget.transactions.paths);
+  List<String> _favoriteTags = [];
+
   SearchCombine _combine = SearchCombine.and;
   SearchPeriod _period = SearchPeriod.lastYear;
 
@@ -52,6 +60,14 @@ class _SearchScreenState extends State<SearchScreen> {
   /// 검색을 한 번이라도 실행했는지(첫 진입 안내와 "결과 없음"을 구분).
   bool _searched = false;
   List<Transaction> _results = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _tagRepo.load().then((tags) {
+      if (mounted) setState(() => _favoriteTags = tags);
+    });
+  }
 
   @override
   void dispose() {
@@ -69,6 +85,7 @@ class _SearchScreenState extends State<SearchScreen> {
         amountMin: parseAmount(_minController.text),
         amountMax: parseAmount(_maxController.text),
         categoryIds: _expandedCategoryIds(),
+        tags: {..._selectedTags},
         combine: _combine,
         period: _period,
       );
@@ -286,6 +303,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_selectedCategoryIds.isNotEmpty) {
       parts.add('카테고리 ${_selectedCategoryIds.length}개');
     }
+    if (_selectedTags.isNotEmpty) parts.add('태그 ${_selectedTags.length}개');
     if (_minController.text.trim().isNotEmpty ||
         _maxController.text.trim().isNotEmpty) {
       parts.add('금액');
@@ -337,6 +355,8 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           const SizedBox(height: 12),
           _buildCategorySelector(),
+          const SizedBox(height: 12),
+          _buildTagSelector(),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -404,6 +424,105 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
       ],
     );
+  }
+
+  Widget _buildTagSelector() {
+    final selected = _selectedTags.toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _pickTags,
+          icon: const Icon(Icons.label_outline),
+          label: Text(
+            selected.isEmpty ? '태그 — 전체' : '태그 ${selected.length}개 선택됨',
+          ),
+        ),
+        if (selected.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tag in selected)
+                Chip(
+                  label: Text(tag),
+                  onDeleted: () => setState(() => _selectedTags.remove(tag)),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 태그 다중 선택 다이얼로그. 즐겨찾기 태그를 체크박스로 고른다.
+  Future<void> _pickTags() async {
+    final temp = {..._selectedTags};
+    // 즐겨찾기 + 이미 고른 태그(즐겨찾기에 없을 수도 있다)를 후보로 합친다.
+    final candidates = <String>[
+      ..._favoriteTags,
+      for (final t in _selectedTags)
+        if (!_favoriteTags.contains(t)) t,
+    ];
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void toggle(String tag, bool? on) => setLocal(() {
+                if (on == true) {
+                  temp.add(tag);
+                } else {
+                  temp.remove(tag);
+                }
+              });
+          return AlertDialog(
+            title: const Text('태그 선택'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: candidates.isEmpty
+                  ? const Text('즐겨찾기 태그가 없습니다.')
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final tag in candidates)
+                          CheckboxListTile(
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(tag),
+                            value: temp.contains(tag),
+                            onChanged: (v) => toggle(tag, v),
+                          ),
+                      ],
+                    ),
+            ),
+            actions: [
+              if (temp.isNotEmpty)
+                TextButton(
+                  onPressed: () => setLocal(temp.clear),
+                  child: const Text('전체 해제'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, temp),
+                child: const Text('확인'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result == null) return;
+    setState(() {
+      _selectedTags
+        ..clear()
+        ..addAll(result);
+    });
   }
 
   Widget _amountField(TextEditingController controller, String label) {

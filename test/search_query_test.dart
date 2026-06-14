@@ -8,6 +8,7 @@ void main() {
     int amount = 5000,
     String memo = '아침',
     DateTime? date,
+    List<String> tags = const [],
   }) {
     return Transaction(
       id: '20260608-001',
@@ -17,6 +18,7 @@ void main() {
       categoryId: 'food',
       memo: memo,
       item: item,
+      tags: tags,
     );
   }
 
@@ -94,6 +96,44 @@ void main() {
       );
       // 항목은 안 맞지만 카테고리(food)가 맞으므로 통과
       expect(q.matches(txn()), isTrue);
+    });
+  });
+
+  group('SearchQuery 태그 매칭', () {
+    test('태그 미지정이면 조건에서 빠진다', () {
+      const q = SearchQuery();
+      expect(q.hasCriteria, isFalse);
+      expect(q.matches(txn(tags: ['생활카드'])), isTrue);
+    });
+
+    test('거래 태그 중 하나라도 들면 통과(any-match)', () {
+      const q = SearchQuery(tags: {'미수금생활카드'});
+      expect(q.hasCriteria, isTrue);
+      expect(q.matches(txn(tags: ['미수금생활카드', '술사회'])), isTrue);
+      expect(q.matches(txn(tags: ['생활카드'])), isFalse);
+      expect(q.matches(txn()), isFalse); // 태그 없는 거래
+    });
+
+    test('여러 태그 중 하나라도 거래에 들면 통과', () {
+      const q = SearchQuery(tags: {'생활카드', '세금카드'});
+      expect(q.matches(txn(tags: ['세금카드'])), isTrue);
+      expect(q.matches(txn(tags: ['술사회'])), isFalse);
+    });
+
+    test('AND면 태그와 다른 조건을 함께 만족해야 한다', () {
+      const q = SearchQuery(tags: {'생활카드'}, item: '커피');
+      expect(q.matches(txn(tags: ['생활카드'])), isTrue); // 항목 O + 태그 O
+      expect(q.matches(txn(item: '택시', tags: ['생활카드'])), isFalse); // 항목 X
+      expect(q.matches(txn(tags: ['술사회'])), isFalse); // 태그 X
+    });
+
+    test('OR면 태그만 맞아도 통과', () {
+      const q = SearchQuery(
+        tags: {'생활카드'},
+        item: '택시',
+        combine: SearchCombine.or,
+      );
+      expect(q.matches(txn(tags: ['생활카드'])), isTrue); // 항목 X지만 태그 O
     });
   });
 
