@@ -187,6 +187,14 @@ void main() {
       expect(to, DateTime(2026, 6, 30));
     });
 
+    test('최근 2개월: 1월이면 작년 12월로 넘어간다(연도 경계)', () {
+      final (from, to) = const SearchQuery(period: SearchPeriod.recentTwoMonths)
+          .range(DateTime(2026, 1, 15));
+      // from이 작년(2025)으로 넘어가 loadRange가 작년 파일도 읽게 된다.
+      expect(from, DateTime(2025, 12, 1));
+      expect(to, DateTime(2026, 1, 31));
+    });
+
     test('전체는 아주 넓은 구간', () {
       final (from, to) =
           const SearchQuery(period: SearchPeriod.all).range(now);
