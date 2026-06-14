@@ -22,6 +22,7 @@ import 'analysis_screen.dart';
 import 'backup_screen.dart';
 import 'category_screen.dart';
 import 'dialogs.dart';
+import 'help_screen.dart';
 import 'ledger_screen.dart';
 import 'search_screen.dart';
 import 'transaction_form_screen.dart';
@@ -841,6 +842,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (restored == true) await _initLedgers();
   }
 
+  /// 도움말 화면을 연다(읽기 전용이라 돌아와도 새로고침 불필요).
+  Future<void> _openHelp() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => const HelpScreen()),
+    );
+  }
+
   /// 장부 관리 화면을 열고, 돌아오면 장부 구성을 다시 초기화한다.
   /// (활성 장부가 삭제됐을 수도 있으므로 _initLedgers로 안전하게 재구성)
   Future<void> _openLedgers() async {
@@ -1088,6 +1097,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     case 'backup':
                       _openBackup();
                       break;
+                    case 'help':
+                      _openHelp();
+                      break;
                   }
                 },
                 itemBuilder: (context) => [
@@ -1153,6 +1165,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       dense: true,
                       leading: Icon(Icons.backup_outlined),
                       title: Text('백업 / 불러오기'),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(
+                    value: 'help',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.help_outline),
+                      title: Text('도움말'),
                     ),
                   ),
                 ],
