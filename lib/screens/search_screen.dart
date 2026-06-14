@@ -11,6 +11,20 @@ import '../models/search_query.dart';
 import '../models/transaction.dart';
 import 'transaction_form_screen.dart';
 
+/// 기간 옵션 → 칩/요약에 쓰는 한글 라벨.
+const _periodLabels = {
+  SearchPeriod.thisMonth: '이번 달',
+  SearchPeriod.recentTwoMonths: '최근 2개월',
+  SearchPeriod.lastYear: '최근 1년',
+  SearchPeriod.all: '전체',
+};
+
+/// AND/OR 결합 옵션 → 칩 라벨.
+const _combineLabels = {
+  SearchCombine.and: '모두 일치 (AND)',
+  SearchCombine.or: '하나라도 일치 (OR)',
+};
+
 /// 거래 검색 화면.
 ///
 /// 항목·금액(범위)·메모를 입력받아 AND/OR로 묶고, 기간(이번달/최근 1년/전체)
@@ -317,13 +331,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// 접힌 헤더에 보여줄 현재 조건 요약(기간 + 결합 + 사용 중인 필드).
   String _summary() {
-    const periodLabel = {
-      SearchPeriod.thisMonth: '이번달',
-      SearchPeriod.recentTwoMonths: '최근 2개월',
-      SearchPeriod.lastYear: '최근 1년',
-      SearchPeriod.all: '전체',
-    };
-    final parts = <String>[periodLabel[_period]!];
+    final parts = <String>[_periodLabels[_period]!];
     final item = _itemController.text.trim();
     if (item.isNotEmpty) parts.add('항목 "$item"');
     if (_selectedCategoryIds.isNotEmpty) {
@@ -340,6 +348,19 @@ class _SearchScreenState extends State<SearchScreen> {
         ? parts.first
         : '${parts.join(' · ')} ($combineLabel)';
   }
+
+  /// 칩 그룹 위에 붙이는 작은 섹션 라벨.
+  Widget _fieldLabel(String text) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[700],
+          ),
+        ),
+      );
 
   Widget _buildForm() {
     return Padding(
@@ -383,33 +404,37 @@ class _SearchScreenState extends State<SearchScreen> {
           _buildCategorySelector(),
           const SizedBox(height: 12),
           _buildTagSelector(),
-          const SizedBox(height: 12),
-          Row(
+          const SizedBox(height: 16),
+          _fieldLabel('기간'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              SegmentedButton<SearchCombine>(
-                segments: const [
-                  ButtonSegment(value: SearchCombine.and, label: Text('모두(AND)')),
-                  ButtonSegment(value: SearchCombine.or, label: Text('하나라도(OR)')),
-                ],
-                selected: {_combine},
-                onSelectionChanged: (s) => setState(() => _combine = s.first),
-              ),
+              for (final entry in _periodLabels.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _period == entry.key,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _period = entry.key),
+                ),
             ],
-          ),
-          const SizedBox(height: 12),
-          SegmentedButton<SearchPeriod>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: SearchPeriod.thisMonth, label: Text('이번달')),
-              ButtonSegment(
-                  value: SearchPeriod.recentTwoMonths, label: Text('최근 2개월')),
-              ButtonSegment(value: SearchPeriod.lastYear, label: Text('최근 1년')),
-              ButtonSegment(value: SearchPeriod.all, label: Text('전체')),
-            ],
-            selected: {_period},
-            onSelectionChanged: (s) => setState(() => _period = s.first),
           ),
           const SizedBox(height: 16),
+          _fieldLabel('조건 결합'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in _combineLabels.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _combine == entry.key,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _combine = entry.key),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
           FilledButton.icon(
             onPressed: _searching ? null : _runSearch,
             icon: const Icon(Icons.search),
