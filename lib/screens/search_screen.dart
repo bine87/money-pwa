@@ -758,7 +758,9 @@ class _SearchScreenState extends State<SearchScreen> {
             children: [
               Expanded(
                 child: Text(
-                  _resultSummary(),
+                  _selectionMode
+                      ? '${_selectedIds.length}건 선택'
+                      : _resultSummary(),
                   style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
               ),
@@ -824,11 +826,27 @@ class _SearchScreenState extends State<SearchScreen> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: FilledButton.icon(
-                onPressed:
-                    _selectedIds.isEmpty ? null : _openBulkTagChange,
-                icon: const Icon(Icons.label),
-                label: Text('태그 변경 (${_selectedIds.length}건)'),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _selectedIds.isEmpty
+                          ? null
+                          : _openBulkCategoryChange,
+                      icon: const Icon(Icons.category_outlined, size: 18),
+                      label: const Text('카테고리 변경'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed:
+                          _selectedIds.isEmpty ? null : _openBulkTagChange,
+                      icon: const Icon(Icons.label, size: 18),
+                      label: const Text('태그 변경'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -996,6 +1014,56 @@ class _SearchScreenState extends State<SearchScreen> {
     });
     await _runSearch();
   }
+
+  /// 선택된 거래들의 카테고리를 일괄 변경한다. 대분류→소분류 시트에서 대상
+  /// 카테고리를 하나 고르면 선택 거래 전부의 categoryId를 그것으로 바꾼다.
+  /// 카테고리는 수입/지출 type이 있어, 수입·지출이 섞인 선택은 한 번에 못 바꾸므로 막는다.
+  Future<void> _openBulkCategoryChange() async {
+    final selected =
+        _results.where((t) => _selectedIds.contains(t.id)).toList();
+    if (selected.isEmpty) return;
+    final types = selected.map((t) => t.type).toSet();
+    if (types.length > 1) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('수입과 지출이 섞여 있어 카테고리를 한 번에 바꿀 수 없습니다.'),
+        ));
+      return;
+    }
+    final type = types.first;
+    final topLevels =
+        widget.categories.where((c) => c.type == type && c.isTopLevel).toList();
+    List<Category> childrenOf(Category parent) =>
+        widget.categories.where((c) => c.parentId == parent.id).toList();
+    final picked = await showModalBottomSheet<Category>(
+      context: context,
+      builder: (_) => _CategoryPicker(
+        topLevels: topLevels,
+        childrenOf: childrenOf,
+      ),
+    );
+    if (picked == null) return;
+    await _applyBulkCategoryChange(selected, picked.id);
+  }
+
+  /// 선택된 각 거래의 categoryId를 [categoryId]로 바꿔 저장한다.
+  /// 이미 같은 카테고리면 건너뛴다.
+  Future<void> _applyBulkCategoryChange(
+    List<Transaction> selected,
+    String categoryId,
+  ) async {
+    for (final t in selected) {
+      if (t.categoryId == categoryId) continue;
+      await widget.transactions.update(t.copyWith(categoryId: categoryId));
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+    await _runSearch();
+  }
 }
 
 /// 검색 결과 한 줄: 날짜 + 항목/카테고리 + 금액. (목록은 여러 달에 걸칠 수 있어
@@ -1051,6 +1119,88 @@ class _ResultTile extends StatelessWidget {
         style: TextStyle(color: color, fontWeight: FontWeight.bold),
       ),
     );
+  }
+}
+
+/// 카테고리 선택 시트. 대분류를 고르면 같은 시트에서 바로 소분류를 보여준다.
+/// 소분류가 없는 대분류는 그 자체가 선택 결과가 된다. 결과는 Navigator.pop으로 돌려준다.
+/// (일괄 카테고리 변경에서 대상 카테고리 하나를 고르는 데 쓴다.)
+class _CategoryPicker extends StatefulWidget {
+  const _CategoryPicker({required this.topLevels, required this.childrenOf});
+
+  final List<Category> topLevels;
+  final List<Category> Function(Category) childrenOf;
+
+  @override
+  State<_CategoryPicker> createState() => _CategoryPickerState();
+}
+
+class _CategoryPickerState extends State<_CategoryPicker> {
+  /// 소분류를 보고 있는 대분류. null이면 대분류 목록을 보여준다.
+  Category? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = _open;
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: open == null ? _topLevelView() : _childView(open),
+      ),
+    );
+  }
+
+  /// 대분류 목록. 소분류가 있으면 화살표를 보여주고 탭 시 소분류로 들어간다.
+  List<Widget> _topLevelView() {
+    return [
+      const ListTile(title: Text('카테고리 선택')),
+      const Divider(height: 1),
+      Flexible(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final c in widget.topLevels)
+              ListTile(
+                title: Text(c.name),
+                trailing: widget.childrenOf(c).isEmpty
+                    ? null
+                    : const Icon(Icons.chevron_right),
+                onTap: () {
+                  if (widget.childrenOf(c).isEmpty) {
+                    Navigator.pop(context, c);
+                  } else {
+                    setState(() => _open = c);
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// 특정 대분류의 소분류 목록. 맨 위 항목으로 대분류 목록으로 돌아간다.
+  List<Widget> _childView(Category parent) {
+    return [
+      ListTile(
+        leading: const Icon(Icons.arrow_back),
+        title: Text(parent.name),
+        onTap: () => setState(() => _open = null),
+      ),
+      const Divider(height: 1),
+      Flexible(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final c in widget.childrenOf(parent))
+              ListTile(
+                title: Text(c.name),
+                onTap: () => Navigator.pop(context, c),
+              ),
+          ],
+        ),
+      ),
+    ];
   }
 }
 
