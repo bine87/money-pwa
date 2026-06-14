@@ -53,8 +53,11 @@ class BackupService {
         in Directory(rootPath).listSync(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
       final bytes = entity.readAsBytesSync();
+      // 데이터가 수백 KB 수준이라 압축 이득이 작다. store(무압축)로 두어
+      // Deflate CPU 비용을 없앤다. (복원 측은 zip 표준대로 자동 인식한다.)
       archive.addFile(
-        ArchiveFile(_relative(rootPath, entity.path), bytes.length, bytes),
+        ArchiveFile(_relative(rootPath, entity.path), bytes.length, bytes)
+          ..compression = CompressionType.none,
       );
     }
     return ZipEncoder(password: pw).encode(archive);
