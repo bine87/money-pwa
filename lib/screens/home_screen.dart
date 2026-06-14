@@ -257,8 +257,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openAddForm([String initialType = 'expense']) async {
     final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => TransactionFormScreen(
+      PageRouteBuilder<bool>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => TransactionFormScreen(
           categories: _categories,
           transactions: _txnRepo,
           initialType: initialType,
