@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 
@@ -34,17 +35,28 @@ class BackupService {
   ///
   /// [password]가 비어있지 않으면 AES-256으로 암호화한 zip을 만든다.
   /// (null이거나 빈 문자열이면 평문 zip.)
-  Future<List<int>> packData({String? password}) async {
-    final archive = Archive();
+  ///
+  /// zip 압축(+AES 암호화)은 CPU를 오래 점유해 메인 아이소레이트에서 돌리면
+  /// UI가 멈춘다(랙). 파일 읽기까지 묶어 백그라운드 아이소레이트에서 처리해
+  /// UI 스레드를 비워 둔다. ([rootPath]/[pw]만 넘기므로 보낼 값이 가볍다.)
+  Future<List<int>> packData({String? password}) {
+    final pw = (password != null && password.isNotEmpty) ? password : null;
     final rootPath = paths.root.path;
-    await for (final entity in paths.root.list(recursive: true)) {
+    return Isolate.run(() => _packSync(rootPath, pw));
+  }
+
+  /// 백그라운드 아이소레이트에서 도는 동기 압축 본체. 인스턴스 상태(this)를
+  /// 건드리지 않게 static으로 두고 sendable한 값만 인자로 받는다.
+  static List<int> _packSync(String rootPath, String? pw) {
+    final archive = Archive();
+    for (final entity
+        in Directory(rootPath).listSync(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
-      final bytes = await entity.readAsBytes();
+      final bytes = entity.readAsBytesSync();
       archive.addFile(
         ArchiveFile(_relative(rootPath, entity.path), bytes.length, bytes),
       );
     }
-    final pw = (password != null && password.isNotEmpty) ? password : null;
     return ZipEncoder(password: pw).encode(archive);
   }
 
@@ -70,23 +82,10 @@ class BackupService {
     String? password,
   }) async {
     final pw = (password != null && password.isNotEmpty) ? password : null;
-    final archive = ZipDecoder().decodeBytes(zipBytes, password: pw);
-    // 깨진/빈 zip이면 data를 비우기 전에 중단한다(decodeBytes는 깨진 입력에도
-    // throw하지 않고 빈 archive를 돌려줄 수 있다).
-    if (archive.files.where((f) => f.isFile).isEmpty) {
-      throw const FormatException('유효한 백업 zip이 아닙니다.');
-    }
-    // data를 비우기 전에 전체를 메모리로 미리 추출한다. 암호화 zip은 이 시점에
-    // 복호화가 일어나므로, 비밀번호가 틀리면 현재 데이터를 건드리지 않고 멈춘다.
-    final entries = <({String name, List<int> bytes})>[];
-    try {
-      for (final entry in archive) {
-        if (!entry.isFile) continue;
-        entries.add((name: entry.name, bytes: entry.readBytes() ?? const []));
-      }
-    } catch (_) {
-      throw const FormatException(wrongPasswordMessage);
-    }
+    // 복호화/압축해제도 CPU 부담이 커 백그라운드 아이소레이트에서 미리 추출한다.
+    // data를 건드리기 전에 끝나므로, 비번 오류/깨진 zip이면 예외만 올라오고
+    // 현재 데이터는 그대로 보존된다(아래 safety/clear로 진입하지 않는다).
+    final entries = await Isolate.run(() => _extractSync(zipBytes, pw));
     final safety = await _writeSafetyBackup(now);
     await _clearRoot();
     for (final entry in entries) {
@@ -96,6 +95,33 @@ class BackupService {
     }
     await paths.ensureDirectories();
     return safety;
+  }
+
+  /// 백그라운드 아이소레이트에서 zip을 복호화/압축해제해 (이름, 바이트) 목록으로
+  /// 추출한다. 깨진/빈 zip이나 비번 오류면 [FormatException]을 던진다(이 예외는
+  /// sendable이라 호출 측까지 그대로 전달돼 "비밀번호 다시 입력" 분기가 동작한다).
+  static List<({String name, List<int> bytes})> _extractSync(
+    List<int> zipBytes,
+    String? pw,
+  ) {
+    final archive = ZipDecoder().decodeBytes(zipBytes, password: pw);
+    // 깨진/빈 zip이면 중단한다(decodeBytes는 깨진 입력에도 throw하지 않고 빈
+    // archive를 돌려줄 수 있다).
+    if (archive.files.where((f) => f.isFile).isEmpty) {
+      throw const FormatException('유효한 백업 zip이 아닙니다.');
+    }
+    // 암호화 zip은 readBytes 시점에 복호화가 일어난다. 비밀번호가 틀리면 여기서
+    // 던지고, data는 아직 손대지 않은 상태로 남는다.
+    final entries = <({String name, List<int> bytes})>[];
+    try {
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        entries.add((name: entry.name, bytes: entry.readBytes() ?? const []));
+      }
+    } catch (_) {
+      throw const FormatException(wrongPasswordMessage);
+    }
+    return entries;
   }
 
   /// 보관할 안전백업 최대 개수. 초과하면 오래된 것부터 자동 삭제한다.
