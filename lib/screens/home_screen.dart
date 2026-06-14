@@ -1211,6 +1211,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : GestureDetector(
                   // 좌우로 휙 밀면 이전/다음 장부로 전환한다(애니메이션 없음).
                   // 선택 모드에서는 슬라이드 전환을 막는다.
+                  // 목록이 비어 빈 공간이어도 드래그를 받도록 opaque로 둔다
+                  // (기본 deferToChild면 자식이 그려진 영역에서만 제스처가 잡힌다).
+                  behavior: HitTestBehavior.opaque,
                   onHorizontalDragEnd: _selectionMode
                       ? null
                       : (details) {
