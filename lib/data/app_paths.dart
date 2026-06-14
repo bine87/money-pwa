@@ -82,6 +82,9 @@ class AppPaths {
 
   File get categoriesFile => File('${dataDir.path}/categories.json');
 
+  /// 장부별 즐겨찾기 태그 파일. dataDir 하위라 백업·복원에 함께 포함된다.
+  File get tagsFile => File('${dataDir.path}/tags.json');
+
   /// 특정 연도의 거래 CSV 파일.
   File transactionsFile(int year) {
     return File('${transactionsDir.path}/$year.csv');

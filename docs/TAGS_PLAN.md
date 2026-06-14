@@ -37,7 +37,7 @@
 
 ---
 
-## STEP 2 — 즐겨찾기 태그 저장소(장부별)
+## STEP 2 — 즐겨찾기 태그 저장소(장부별) ✅ (완료)
 
 **파일:** `lib/data/app_paths.dart`, `lib/data/tag_repository.dart`(신규)
 
