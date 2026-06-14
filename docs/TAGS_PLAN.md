@@ -107,7 +107,7 @@
 
 ---
 
-## STEP 7 — 일괄 태그 변경
+## STEP 7 — 일괄 태그 변경 ✅ (완료)
 
 **파일:** `lib/screens/search_screen.dart`
 
@@ -131,7 +131,7 @@
 | `lib/screens/transaction_form_screen.dart` | 태그 입력 필드 + `_TagPicker` ✅ | 3 |
 | `lib/screens/home_screen.dart` | 내역 태그 칩 ✅ | 4 |
 | `lib/models/search_query.dart` | tags 필터 ✅ | 5 |
-| `lib/screens/search_screen.dart` | 태그 선택기 · 합계 · 선택/일괄변경 | 4,5,6,7 |
+| `lib/screens/search_screen.dart` | 태그 선택기 · 합계 · 선택/일괄변경 ✅ | 4,5,6,7 |
 | `test/*` | 모델/검색/저장소 테스트 | 1,2,5,7 |
 
 ## 최종 검증

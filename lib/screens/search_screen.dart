@@ -61,6 +61,12 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _searched = false;
   List<Transaction> _results = [];
 
+  /// 일괄 태그 변경을 위한 선택 모드 여부.
+  bool _selectionMode = false;
+
+  /// 선택 모드에서 체크된 거래 id 집합.
+  final Set<String> _selectedIds = {};
+
   @override
   void initState() {
     super.initState();
@@ -577,14 +583,49 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Text('검색 결과가 없습니다.', style: TextStyle(color: Colors.grey)),
       );
     }
+    final allSelected =
+        _results.isNotEmpty && _selectedIds.length == _results.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text(
-            _resultSummary(),
-            style: const TextStyle(color: Colors.grey, fontSize: 13),
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _resultSummary(),
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+              ),
+              if (!_selectionMode)
+                TextButton.icon(
+                  onPressed: () => setState(() => _selectionMode = true),
+                  icon: const Icon(Icons.checklist, size: 18),
+                  label: const Text('선택'),
+                )
+              else ...[
+                TextButton(
+                  onPressed: () => setState(() {
+                    if (allSelected) {
+                      _selectedIds.clear();
+                    } else {
+                      _selectedIds
+                        ..clear()
+                        ..addAll(_results.map((t) => t.id));
+                    }
+                  }),
+                  child: Text(allSelected ? '전체 해제' : '전체 선택'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _selectionMode = false;
+                    _selectedIds.clear();
+                  }),
+                  child: const Text('취소'),
+                ),
+              ],
+            ],
           ),
         ),
         Expanded(
@@ -595,13 +636,195 @@ class _SearchScreenState extends State<SearchScreen> {
               return _ResultTile(
                 transaction: t,
                 categoryName: widget.categoryLabel(t.categoryId),
-                onTap: () => _openEdit(t),
+                selectionMode: _selectionMode,
+                selected: _selectedIds.contains(t.id),
+                onTap: _selectionMode
+                    ? () => setState(() {
+                          if (!_selectedIds.remove(t.id)) {
+                            _selectedIds.add(t.id);
+                          }
+                        })
+                    : () => _openEdit(t),
               );
             },
           ),
         ),
+        if (_selectionMode)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: FilledButton.icon(
+                onPressed:
+                    _selectedIds.isEmpty ? null : _openBulkTagChange,
+                icon: const Icon(Icons.label),
+                label: Text('태그 변경 (${_selectedIds.length}건)'),
+              ),
+            ),
+          ),
       ],
     );
+  }
+
+  /// 선택된 거래들의 태그를 일괄 변경하는 다이얼로그를 연다.
+  /// `제거할 태그`(선택 거래에 실제로 붙은 태그)와 `추가할 태그`(즐겨찾기/직접 입력)를
+  /// 고르면 각 거래에 `tags = (tags − 제거) + 추가`를 적용한다.
+  Future<void> _openBulkTagChange() async {
+    final selected =
+        _results.where((t) => _selectedIds.contains(t.id)).toList();
+    if (selected.isEmpty) return;
+    // 선택 거래에 실제로 붙어 있는 태그(제거 후보).
+    final present = <String>{for (final t in selected) ...t.tags}.toList()
+      ..sort();
+    final toRemove = <String>{};
+    final toAdd = <String>{};
+    final addController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void addCustom() {
+            final t = addController.text.trim();
+            if (t.isEmpty) return;
+            setLocal(() {
+              toAdd.add(t);
+              addController.clear();
+            });
+          }
+
+          return AlertDialog(
+            title: Text('${selected.length}건 태그 변경'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (present.isNotEmpty) ...[
+                    const Text(
+                      '제거할 태그',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final tag in present)
+                          FilterChip(
+                            label: Text(tag),
+                            selected: toRemove.contains(tag),
+                            onSelected: (on) => setLocal(() {
+                              if (on) {
+                                toRemove.add(tag);
+                              } else {
+                                toRemove.remove(tag);
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  const Text(
+                    '추가할 태그',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final tag in _favoriteTags)
+                        FilterChip(
+                          label: Text(tag),
+                          selected: toAdd.contains(tag),
+                          onSelected: (on) => setLocal(() {
+                            if (on) {
+                              toAdd.add(tag);
+                            } else {
+                              toAdd.remove(tag);
+                            }
+                          }),
+                        ),
+                      // 즐겨찾기에 없는데 직접 추가한 태그도 칩으로 보여준다.
+                      for (final tag in toAdd)
+                        if (!_favoriteTags.contains(tag))
+                          FilterChip(
+                            label: Text(tag),
+                            selected: true,
+                            onSelected: (_) =>
+                                setLocal(() => toAdd.remove(tag)),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: addController,
+                          decoration: const InputDecoration(
+                            hintText: '직접 입력',
+                            isDense: true,
+                          ),
+                          onSubmitted: (_) => addCustom(),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: addCustom,
+                        child: const Text('추가'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                onPressed: (toRemove.isEmpty && toAdd.isEmpty)
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('적용'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    addController.dispose();
+    if (confirmed != true) return;
+    await _applyBulkTagChange(selected, toRemove, toAdd);
+  }
+
+  /// 선택된 각 거래에 `tags = (tags − toRemove) + toAdd`를 적용해 저장한다.
+  /// 기존 태그 순서를 보존하고 중복은 무시하며, 변경이 없으면 건너뛴다.
+  Future<void> _applyBulkTagChange(
+    List<Transaction> selected,
+    Set<String> toRemove,
+    Set<String> toAdd,
+  ) async {
+    for (final t in selected) {
+      final next = t.tags.where((x) => !toRemove.contains(x)).toList();
+      for (final add in toAdd) {
+        if (!next.contains(add)) next.add(add);
+      }
+      // 변경이 없으면(제거·추가 결과가 원래와 같으면) 저장을 건너뛴다.
+      if (next.length == t.tags.length && next.every(t.tags.contains)) {
+        continue;
+      }
+      await widget.transactions.update(t.copyWith(tags: next));
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+    await _runSearch();
   }
 }
 
@@ -612,11 +835,17 @@ class _ResultTile extends StatelessWidget {
     required this.transaction,
     required this.categoryName,
     required this.onTap,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final Transaction transaction;
   final String categoryName;
   final VoidCallback onTap;
+
+  /// 선택 모드면 앞에 체크박스를 보여주고 탭으로 선택을 토글한다.
+  final bool selectionMode;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -626,6 +855,10 @@ class _ResultTile extends StatelessWidget {
     final title = item.isEmpty ? categoryName : item;
     return ListTile(
       onTap: onTap,
+      selected: selectionMode && selected,
+      leading: selectionMode
+          ? Checkbox(value: selected, onChanged: (_) => onTap())
+          : null,
       title: Text(title),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

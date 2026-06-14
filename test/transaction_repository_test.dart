@@ -86,6 +86,26 @@ void main() {
       expect(loaded.single.memo, '수정됨');
     });
 
+    test('tags가 저장/로드 왕복에서 보존된다', () async {
+      final a = await repo.add(
+        draft().copyWith(tags: ['미수금생활카드', '술사회']),
+      );
+      final loaded = await repo.load(2026);
+      expect(loaded.single.id, a.id);
+      expect(loaded.single.tags, ['미수금생활카드', '술사회']);
+    });
+
+    test('update로 tags를 일괄 변경한다(미수금→생활카드)', () async {
+      final a = await repo.add(draft().copyWith(tags: ['미수금생활카드', '술사회']));
+      // (tags - 제거) + 추가
+      final next =
+          ({...a.tags}..remove('미수금생활카드')..add('생활카드')).toList();
+      await repo.update(a.copyWith(tags: next));
+      final loaded = await repo.load(2026);
+      expect(loaded.single.tags, containsAll(['술사회', '생활카드']));
+      expect(loaded.single.tags, isNot(contains('미수금생활카드')));
+    });
+
     test('없는 거래 update는 예외', () async {
       expect(() => repo.update(draft(id: '20260608-999')), throwsStateError);
     });
