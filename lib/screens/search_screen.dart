@@ -14,8 +14,8 @@ import 'transaction_form_screen.dart';
 /// 기간 옵션 → 칩/요약에 쓰는 한글 라벨.
 const _periodLabels = {
   SearchPeriod.thisMonth: '이번 달',
-  SearchPeriod.recentTwoMonths: '최근 2개월',
-  SearchPeriod.lastYear: '최근 1년',
+  SearchPeriod.recentTwoMonths: '2개월',
+  SearchPeriod.lastYear: '1년',
   SearchPeriod.all: '전체',
 };
 
