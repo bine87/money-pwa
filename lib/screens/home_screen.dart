@@ -1345,7 +1345,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: FilledButton.icon(
                 onPressed: enabled ? _openMoveToLedger : null,
                 icon: const Icon(Icons.drive_file_move_outlined),
-                label: const Text('다른 장부로 이동'),
+                label: const Text('장부 이동'),
               ),
             ),
           ],
