@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'app_paths.dart';
+import 'fs/fs.dart';
 
 /// 백업·복원에 포함되지 않는 로컬 전용 UI 환경설정 저장소.
 ///
@@ -13,10 +14,10 @@ class PrefsStore {
   final AppPaths paths;
 
   Future<Map<String, dynamic>> _readAll() async {
-    final file = paths.prefsFile;
-    if (!await file.exists()) return {};
+    final text = await fs.readString(paths.prefsFile);
+    if (text == null) return {};
     try {
-      final decoded = jsonDecode(await file.readAsString());
+      final decoded = jsonDecode(text);
       return decoded is Map<String, dynamic> ? decoded : {};
     } catch (_) {
       return {}; // 손상돼도 무시하고 기본값으로 시작
@@ -27,7 +28,7 @@ class PrefsStore {
     try {
       final all = await _readAll();
       all[key] = value;
-      await paths.prefsFile.writeAsString(jsonEncode(all));
+      await fs.writeString(paths.prefsFile, jsonEncode(all));
     } catch (_) {
       // 기록 실패는 무시 — 다음 저장 때 다시 시도된다.
     }

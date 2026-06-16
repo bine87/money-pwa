@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'app_paths.dart';
+import 'fs/fs.dart';
 
 /// 장부별 기본 즐겨찾기 태그.
 const List<String> defaultTags = [
@@ -22,12 +23,11 @@ class TagRepository {
 
   /// 즐겨찾기 태그를 읽어온다. 파일이 없으면 기본 태그로 생성 후 반환한다.
   Future<List<String>> load() async {
-    final file = paths.tagsFile;
-    if (!await file.exists()) {
+    final text = await fs.readString(paths.tagsFile);
+    if (text == null) {
       await save(defaultTags);
       return List.of(defaultTags);
     }
-    final text = await file.readAsString();
     final decoded = jsonDecode(text) as List<dynamic>;
     return decoded.map((e) => e as String).toList();
   }
@@ -35,7 +35,7 @@ class TagRepository {
   /// 즐겨찾기 태그 목록을 tags.json에 저장한다.
   Future<void> save(List<String> tags) async {
     const encoder = JsonEncoder.withIndent('  ');
-    await paths.tagsFile.writeAsString(encoder.convert(tags));
+    await fs.writeString(paths.tagsFile, encoder.convert(tags));
   }
 
   /// 태그를 추가한다(공백·중복 무시). 변경된 목록을 돌려준다.

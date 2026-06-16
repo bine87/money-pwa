@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 
 /// Google Drive(백업 전용) OAuth 설정.
@@ -51,17 +49,31 @@ class GoogleDriveConfig {
   static const _desktopClientSecret = '';
 
   /// 현재 플랫폼의 OAuth 클라이언트 ID.
+  ///
+  /// 웹에서도 컴파일되도록 `dart:io`의 `Platform` 대신 foundation의
+  /// [defaultTargetPlatform]/[kIsWeb]으로 분기한다.
   static String get clientId {
     if (kIsWeb) return _webClientId;
-    if (Platform.isAndroid) return _webClientId; // serverClientId(Web 클라ID)
-    if (Platform.isIOS) return _iosClientId;
-    return _desktopClientId; // macOS / Windows / Linux
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return _webClientId; // serverClientId(Web 클라ID)
+      case TargetPlatform.iOS:
+        return _iosClientId;
+      default:
+        return _desktopClientId; // macOS / Windows / Linux
+    }
   }
 
   /// 데스크톱(installed-app)만 client secret이 필요하다. 그 외 플랫폼은 null.
   static String? get clientSecret {
-    if (kIsWeb || Platform.isAndroid || Platform.isIOS) return null;
-    return _desktopClientSecret;
+    if (kIsWeb) return null;
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+      case TargetPlatform.iOS:
+        return null;
+      default:
+        return _desktopClientSecret;
+    }
   }
 
   /// 설정이 채워져 있는지(미설정이면 UI에서 안내). clientId가 비어 있으면 미설정으로 본다.

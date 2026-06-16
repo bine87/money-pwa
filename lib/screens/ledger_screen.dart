@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/ledger_repository.dart';
@@ -36,6 +35,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
   Map<String, SmsLedgerConfig> _smsConfigs = {};
   bool _loading = true;
 
+  /// SMS 자동 등록은 네이티브 Android에서만 의미가 있다(웹/iOS 등은 SMS 접근 불가).
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   @override
   void initState() {
     super.initState();
@@ -45,8 +48,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
   Future<void> _load() async {
     final all = await widget.ledgers.load();
     // 문자 자동 등록이 켜진 장부는 목록에서 다른 아이콘으로 표시한다(Android만 의미).
-    final configs =
-        Platform.isAndroid ? await widget.smsConfig.loadAll() : null;
+    final configs = _isAndroid ? await widget.smsConfig.loadAll() : null;
     if (!mounted) return;
     setState(() {
       _all = all;
@@ -250,7 +252,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                             ),
                             // 문자 자동 등록 설정은 Android에서만 의미가 있다.
                             // 자동 등록이 켜져 있으면 채운 아이콘 + 강조색으로 표시한다.
-                            if (Platform.isAndroid)
+                            if (_isAndroid)
                               IconButton(
                                 visualDensity: VisualDensity.compact,
                                 icon: Icon(

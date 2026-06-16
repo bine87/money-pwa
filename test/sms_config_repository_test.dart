@@ -11,7 +11,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('money_sms_config_test');
-    final paths = await AppPaths.forRoot(tempDir);
+    final paths = await AppPaths.forRoot(tempDir.path);
     repo = SmsConfigRepository(paths);
   });
 

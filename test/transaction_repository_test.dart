@@ -11,7 +11,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('money_tx_test');
-    final paths = await AppPaths.forRoot(tempDir);
+    final paths = await AppPaths.forRoot(tempDir.path);
     repo = TransactionRepository(paths);
   });
 

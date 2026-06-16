@@ -10,7 +10,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('money_tag_test');
-    final paths = await AppPaths.forRoot(tempDir);
+    final paths = await AppPaths.forRoot(tempDir.path);
     repo = TagRepository(paths);
   });
 
@@ -22,12 +22,12 @@ void main() {
 
   group('TagRepository', () {
     test('파일이 없으면 기본 태그로 생성한다', () async {
-      expect(await repo.paths.tagsFile.exists(), false);
+      expect(await File(repo.paths.tagsFile).exists(), false);
 
       final loaded = await repo.load();
 
       expect(loaded, defaultTags);
-      expect(await repo.paths.tagsFile.exists(), true);
+      expect(await File(repo.paths.tagsFile).exists(), true);
     });
 
     test('add는 새 태그를 추가한다', () async {

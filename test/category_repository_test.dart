@@ -12,7 +12,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('money_cat_test');
-    final paths = await AppPaths.forRoot(tempDir);
+    final paths = await AppPaths.forRoot(tempDir.path);
     repo = CategoryRepository(paths);
   });
 
@@ -24,12 +24,12 @@ void main() {
 
   group('CategoryRepository', () {
     test('파일이 없으면 기본 카테고리로 생성한다', () async {
-      expect(await repo.paths.categoriesFile.exists(), false);
+      expect(await File(repo.paths.categoriesFile).exists(), false);
 
       final loaded = await repo.load();
 
       expect(loaded.length, defaultCategories.length);
-      expect(await repo.paths.categoriesFile.exists(), true);
+      expect(await File(repo.paths.categoriesFile).exists(), true);
     });
 
     test('기본 카테고리에 type별 미분류 대분류가 있다', () async {

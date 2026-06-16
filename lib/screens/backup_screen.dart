@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -81,28 +80,17 @@ class _BackupScreenState extends State<BackupScreen> {
       );
       final fileName = BackupService.backupFileName(DateTime.now());
 
-      String? savedPath;
-      if (Platform.isAndroid || Platform.isIOS) {
-        // 모바일: file_picker가 bytes를 직접 써준다.
-        savedPath = await FilePicker.saveFile(
-          dialogTitle: '백업 저장',
-          fileName: fileName,
-          bytes: data,
-        );
-      } else {
-        // 데스크톱: 경로만 받고 직접 쓴다.
-        final path = await FilePicker.saveFile(
-          dialogTitle: '백업 저장',
-          fileName: fileName,
-        );
-        if (path != null) {
-          await File(path).writeAsBytes(data);
-          savedPath = path;
-        }
-      }
+      // bytes를 직접 넘기면 웹은 브라우저 다운로드, 모바일·데스크톱은 고른 위치에
+      // 저장한다(플랫폼별 분기 없이 file_picker가 처리).
+      final savedPath = await FilePicker.saveFile(
+        dialogTitle: '백업 저장',
+        fileName: fileName,
+        bytes: data,
+      );
 
       if (savedPath == null) {
-        _toast('백업을 취소했습니다.');
+        // 웹은 다운로드를 트리거하고 경로를 돌려주지 않을 수 있다(취소가 아님).
+        _toast('백업 파일을 내보냈습니다: $fileName');
       } else {
         _toast('백업을 저장했습니다: $fileName');
       }
@@ -123,7 +111,12 @@ class _BackupScreenState extends State<BackupScreen> {
     );
     if (picked == null || picked.files.isEmpty) return;
     final file = picked.files.single;
-    final bytes = file.bytes ?? await File(file.path!).readAsBytes();
+    // withData: true로 골랐으므로 모든 플랫폼에서 bytes가 채워진다.
+    final bytes = file.bytes;
+    if (bytes == null) {
+      _toast('파일을 읽지 못했습니다.');
+      return;
+    }
     await _restoreFromBytes(bytes, file.name);
   }
 
@@ -277,7 +270,7 @@ class _BackupScreenState extends State<BackupScreen> {
           DateTime.now(),
           password: password,
         );
-        _toast('복원 완료 (안전백업: ${safety.uri.pathSegments.last})');
+        _toast('복원 완료 (안전백업: ${safety.split('/').last})');
         if (mounted) Navigator.pop(context, true); // 호출 화면이 데이터 재로드
         return;
       } on FormatException catch (e) {

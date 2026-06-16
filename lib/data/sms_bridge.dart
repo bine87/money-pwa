@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// 네이티브가 큐에 쌓아둔 수신 SMS 한 건.
@@ -23,7 +22,8 @@ class RawSms {
 class SmsBridge {
   static const MethodChannel _channel = MethodChannel('com.rtics.money/sms');
 
-  bool get _supported => Platform.isAndroid;
+  bool get _supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// RECEIVE_SMS 권한 보유 여부.
   Future<bool> hasPermission() async {

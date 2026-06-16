@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../models/category.dart';
 import 'app_paths.dart';
 import 'default_categories.dart';
+import 'fs/fs.dart';
 
 /// categories.json을 읽고 쓰는 저장소.
 ///
@@ -15,12 +16,11 @@ class CategoryRepository {
 
   /// 카테고리를 읽어온다. 파일이 없으면 기본 카테고리로 생성 후 반환한다.
   Future<List<Category>> load() async {
-    final file = paths.categoriesFile;
-    if (!await file.exists()) {
+    final text = await fs.readString(paths.categoriesFile);
+    if (text == null) {
       await save(defaultCategories);
       return _sorted(defaultCategories);
     }
-    final text = await file.readAsString();
     final decoded = jsonDecode(text) as List<dynamic>;
     final categories = decoded
         .map((e) => Category.fromJson(e as Map<String, dynamic>))
@@ -32,7 +32,7 @@ class CategoryRepository {
   Future<void> save(List<Category> categories) async {
     final jsonList = categories.map((c) => c.toJson()).toList();
     const encoder = JsonEncoder.withIndent('  ');
-    await paths.categoriesFile.writeAsString(encoder.convert(jsonList));
+    await fs.writeString(paths.categoriesFile, encoder.convert(jsonList));
   }
 
   /// type(income/expense)에 해당하는 카테고리만 정렬해서 돌려준다.

@@ -12,7 +12,7 @@ void main() {
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('money_ledger_test');
     // forRoot는 ledgerId 없는 base paths(= money_data 루트)를 만든다.
-    paths = await AppPaths.forRoot(tempDir);
+    paths = await AppPaths.forRoot(tempDir.path);
     repo = LedgerRepository(paths);
   });
 
@@ -59,7 +59,7 @@ void main() {
     expect(ledgers, hasLength(2));
     expect(ledgers.any((l) => l.id == added.id && l.name == '용돈 가계부'), isTrue);
     expect(
-      await paths.forLedger(added.id).transactionsDir.exists(),
+      await Directory(paths.forLedger(added.id).transactionsDir).exists(),
       isTrue,
     );
   });
@@ -74,7 +74,7 @@ void main() {
   test('delete는 장부와 데이터 폴더를 지우고, 마지막 한 개는 못 지운다', () async {
     await repo.ensureInitialized();
     final extra = await repo.add('용돈');
-    final dir = paths.forLedger(extra.id).dataDir;
+    final dir = Directory(paths.forLedger(extra.id).dataDir);
     expect(await dir.exists(), isTrue);
 
     expect(await repo.delete(extra.id), isTrue);

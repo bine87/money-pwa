@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/sms_config.dart';
 import 'app_paths.dart';
+import 'fs/fs.dart';
 
 /// 장부별 SMS 자동 등록 설정을 `sms_config.json`에 저장하는 저장소.
 ///
@@ -15,10 +16,10 @@ class SmsConfigRepository {
 
   /// 모든 장부의 설정을 읽는다(없는 장부는 키가 없을 뿐).
   Future<Map<String, SmsLedgerConfig>> loadAll() async {
-    final file = paths.smsConfigFile;
-    if (!await file.exists()) return {};
+    final text = await fs.readString(paths.smsConfigFile);
+    if (text == null) return {};
     try {
-      final decoded = jsonDecode(await file.readAsString());
+      final decoded = jsonDecode(text);
       if (decoded is! Map) return {};
       return decoded.map(
         (key, value) => MapEntry(
@@ -43,6 +44,6 @@ class SmsConfigRepository {
     all[ledgerId] = config;
     final map = all.map((key, value) => MapEntry(key, value.toJson()));
     const encoder = JsonEncoder.withIndent('  ');
-    await paths.smsConfigFile.writeAsString(encoder.convert(map));
+    await fs.writeString(paths.smsConfigFile, encoder.convert(map));
   }
 }

@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import '../models/ledger.dart';
 import 'app_paths.dart';
+import 'fs/fs.dart';
 import 'secret.dart';
 
 /// 여러 장부(가계부)를 관리하는 저장소.
@@ -25,9 +25,9 @@ class LedgerRepository {
 
   /// 장부 목록을 sortOrder 오름차순으로 읽어온다. 파일이 없으면 빈 리스트.
   Future<List<Ledger>> load() async {
-    final file = paths.ledgersFile;
-    if (!await file.exists()) return [];
-    final decoded = jsonDecode(await file.readAsString()) as List<dynamic>;
+    final text = await fs.readString(paths.ledgersFile);
+    if (text == null) return [];
+    final decoded = jsonDecode(text) as List<dynamic>;
     final ledgers = decoded
         .map((e) => Ledger.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -39,7 +39,7 @@ class LedgerRepository {
   Future<void> save(List<Ledger> ledgers) async {
     const encoder = JsonEncoder.withIndent('  ');
     final jsonList = ledgers.map((l) => l.toJson()).toList();
-    await paths.ledgersFile.writeAsString(encoder.convert(jsonList));
+    await fs.writeString(paths.ledgersFile, encoder.convert(jsonList));
   }
 
   /// 앱 시작/복원 직후 호출한다.
@@ -76,20 +76,20 @@ class LedgerRepository {
     final dest = paths.forLedger(defaultId);
     await dest.ensureDirectories();
 
-    if (await legacyCategories.exists()) {
-      await legacyCategories.rename(dest.categoriesFile.path);
+    if (await fs.exists(legacyCategories)) {
+      await fs.rename(legacyCategories, dest.categoriesFile);
     }
-    if (await legacyTxnsDir.exists()) {
-      await for (final entity in legacyTxnsDir.list()) {
-        if (entity is File && entity.path.endsWith('.csv')) {
-          final name = entity.uri.pathSegments.last;
-          await entity.rename('${dest.transactionsDir.path}/$name');
-        }
-      }
-      // 비워진 옛 transactions 디렉토리는 정리한다(ledgers/ 와 헷갈리지 않게).
-      if (await legacyTxnsDir.list().isEmpty) {
-        await legacyTxnsDir.delete();
-      }
+    final legacyCsvs = [
+      for (final path in await fs.listDir(legacyTxnsDir))
+        if (path.endsWith('.csv')) path,
+    ];
+    for (final path in legacyCsvs) {
+      final name = path.split('/').last;
+      await fs.rename(path, '${dest.transactionsDir}/$name');
+    }
+    // 비워진 옛 transactions 디렉토리는 정리한다(ledgers/ 와 헷갈리지 않게).
+    if (!await fs.dirHasContents(legacyTxnsDir)) {
+      await fs.deleteDir(legacyTxnsDir);
     }
 
     await save(const [Ledger(id: defaultId, name: defaultName, sortOrder: 10)]);
@@ -183,8 +183,7 @@ class LedgerRepository {
     final remaining = ledgers.where((l) => l.id != id).toList();
     if (remaining.length == ledgers.length) return false; // 없는 id
     await save(remaining);
-    final dir = paths.forLedger(id).dataDir;
-    if (await dir.exists()) await dir.delete(recursive: true);
+    await fs.deleteDir(paths.forLedger(id).dataDir);
     if (await activeId() == id) await setActive(remaining.first.id);
     return true;
   }
@@ -195,20 +194,17 @@ class LedgerRepository {
   /// 지운 뒤 [ensureInitialized]로 빈 기본 장부를 새로 만든다.
   /// 되돌릴 수 없다.
   Future<void> resetAll() async {
-    if (await paths.root.exists()) {
-      await for (final entity in paths.root.list()) {
-        await entity.delete(recursive: true);
-      }
-    }
+    // money_data 루트 하위 전체를 지운다(로컬 전용 파일은 root 바깥이라 보존).
+    await fs.deleteDir(paths.rootPath);
     await ensureInitialized();
   }
 
   /// 활성 장부 id. settings.json에 없거나 유효하지 않으면 첫 장부 id로 대체한다.
   Future<String> activeId() async {
-    final file = paths.settingsFile;
-    if (await file.exists()) {
+    final text = await fs.readString(paths.settingsFile);
+    if (text != null) {
       try {
-        final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        final map = jsonDecode(text) as Map<String, dynamic>;
         final id = map['activeLedgerId'];
         if (id is String && id.isNotEmpty) return id;
       } catch (_) {
@@ -221,18 +217,18 @@ class LedgerRepository {
 
   /// 활성 장부 id를 settings.json에 기록한다(다른 설정 키는 보존).
   Future<void> setActive(String id) async {
-    final file = paths.settingsFile;
     var map = <String, dynamic>{};
-    if (await file.exists()) {
+    final text = await fs.readString(paths.settingsFile);
+    if (text != null) {
       try {
-        map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        map = jsonDecode(text) as Map<String, dynamic>;
       } catch (_) {
         map = <String, dynamic>{};
       }
     }
     map['activeLedgerId'] = id;
     const encoder = JsonEncoder.withIndent('  ');
-    await file.writeAsString(encoder.convert(map));
+    await fs.writeString(paths.settingsFile, encoder.convert(map));
   }
 
   /// 기존 id와 겹치지 않는 새 장부 id를 만든다.

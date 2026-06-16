@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'app_paths.dart';
+import 'fs/fs.dart';
 
 /// 장부별·구분별 "최근 사용한 카테고리"를 기억하는 로컬 전용 저장소.
 ///
@@ -17,10 +18,10 @@ class RecentCategoryStore {
   String get _ledgerKey => paths.ledgerId ?? '_root';
 
   Future<Map<String, dynamic>> _readAll() async {
-    final file = paths.recentCategoryFile;
-    if (!await file.exists()) return {};
+    final text = await fs.readString(paths.recentCategoryFile);
+    if (text == null) return {};
     try {
-      final decoded = jsonDecode(await file.readAsString());
+      final decoded = jsonDecode(text);
       return decoded is Map<String, dynamic> ? decoded : {};
     } catch (_) {
       return {}; // 손상돼도 무시하고 빈 기록으로 시작
@@ -46,7 +47,7 @@ class RecentCategoryStore {
           : <String, dynamic>{};
       entry[type] = categoryId;
       all[_ledgerKey] = entry;
-      await paths.recentCategoryFile.writeAsString(jsonEncode(all));
+      await fs.writeString(paths.recentCategoryFile, jsonEncode(all));
     } catch (_) {
       // 기록 실패는 무시 — 다음 저장 때 다시 시도된다.
     }

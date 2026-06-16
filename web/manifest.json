@@ -1,11 +1,11 @@
 {
-    "name": "money",
-    "short_name": "money",
+    "name": "가계부",
+    "short_name": "가계부",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#ffffff",
+    "theme_color": "#00897b",
+    "description": "문자 붙여넣기로 빠르게 기록하는 가계부",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

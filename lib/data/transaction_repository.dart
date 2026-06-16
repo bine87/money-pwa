@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import '../models/transaction.dart';
 import 'app_paths.dart';
 import 'csv.dart';
+import 'fs/fs.dart';
 
 /// 연도별 CSV 파일(`transactions/<year>.csv`)로 거래를 읽고 쓰는 저장소.
 ///
@@ -15,12 +14,10 @@ class TransactionRepository {
 
   /// 거래 CSV 파일이 존재하는 연도 목록(오름차순).
   Future<List<int>> years() async {
-    final dir = paths.transactionsDir;
-    if (!await dir.exists()) return [];
     final years = <int>[];
-    await for (final entity in dir.list()) {
-      if (entity is! File || !entity.path.endsWith('.csv')) continue;
-      final name = entity.uri.pathSegments.last;
+    for (final path in await fs.listDir(paths.transactionsDir)) {
+      if (!path.endsWith('.csv')) continue;
+      final name = path.split('/').last;
       final year = int.tryParse(name.substring(0, name.length - 4));
       if (year != null) years.add(year);
     }
@@ -81,9 +78,9 @@ class TransactionRepository {
 
   /// 해당 연도의 거래를 모두 읽어온다. 파일이 없으면 빈 리스트.
   Future<List<Transaction>> load(int year) async {
-    final file = paths.transactionsFile(year);
-    if (!await file.exists()) return [];
-    final rows = Csv.decode(await file.readAsString());
+    final text = await fs.readString(paths.transactionsFile(year));
+    if (text == null) return [];
+    final rows = Csv.decode(text);
     if (rows.isEmpty) return [];
     // 첫 줄은 헤더이므로 건너뛴다.
     return rows.skip(1).map(Transaction.fromCells).toList();
@@ -172,7 +169,7 @@ class TransactionRepository {
       Transaction.csvHeader,
       ...transactions.map((t) => t.toCells()),
     ];
-    await paths.transactionsFile(year).writeAsString(Csv.encode(rows));
+    await fs.writeString(paths.transactionsFile(year), Csv.encode(rows));
   }
 
   /// 같은 날짜의 기존 거래 중 가장 큰 순번 + 1로 새 id를 만든다.

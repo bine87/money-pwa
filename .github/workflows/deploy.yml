@@ -1,0 +1,48 @@
+name: Deploy PWA to GitHub Pages
+
+# main에 push할 때마다 Flutter 웹(PWA)을 빌드해 GitHub Pages에 배포한다.
+# 수동 실행(workflow_dispatch)도 가능하다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# GitHub Pages 배포에 필요한 권한.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 동시에 여러 배포가 겹치지 않도록 한 번에 하나만 진행한다.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - run: flutter pub get
+
+      # base-href는 저장소 이름과 같아야 한다(URL: https://<user>.github.io/money/).
+      - run: flutter build web --release --base-href /money/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
