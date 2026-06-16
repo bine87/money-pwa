@@ -30,8 +30,8 @@ jobs:
 
       - run: flutter pub get
 
-      # base-href는 저장소 이름과 같아야 한다(URL: https://<user>.github.io/money/).
-      - run: flutter build web --release --base-href /money/
+      # base-href는 저장소 이름과 같아야 한다(URL: https://<user>.github.io/money-pwa/).
+      - run: flutter build web --release --base-href /money-pwa/
 
       - uses: actions/upload-pages-artifact@v3
         with:
