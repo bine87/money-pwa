@@ -18,13 +18,13 @@ class BackupService {
 
   final AppPaths paths;
 
-  /// `money_backup_yyyyMMdd_HHmmss.zip` 형식의 백업 파일명.
+  /// `money_yyyyMMdd_HHmmss.zip` 형식의 백업 파일명.
   static String backupFileName(DateTime now) =>
-      'money_backup_${_stamp(now)}.zip';
+      'money_${_stamp(now)}.zip';
 
-  /// `safety_backup_yyyyMMdd_HHmmss.zip` 형식의 복원 전 안전백업 파일명.
+  /// `safety_yyyyMMdd_HHmmss.zip` 형식의 복원 전 안전백업 파일명.
   static String safetyFileName(DateTime now) =>
-      'safety_backup_${_stamp(now)}.zip';
+      'safety_${_stamp(now)}.zip';
 
   /// 복원 전 안전백업 zip이 쌓이는 로컬 디렉토리(data 폴더 옆에 둔다).
   /// data 폴더를 비울 때 함께 지워지지 않도록 root 바깥에 둔다.
@@ -145,13 +145,13 @@ class BackupService {
 
   /// 안전백업이 [maxSafetyBackups]개를 넘으면 오래된 것부터 지운다.
   ///
-  /// 파일명이 `safety_backup_yyyyMMdd_HHmmss.zip` 형식이라 이름 오름차순 =
+  /// 파일명이 `safety_yyyyMMdd_HHmmss.zip` 형식이라 이름 오름차순 =
   /// 시간 오름차순. 앞쪽(오래된 것)부터 초과분을 삭제한다.
   Future<void> _pruneSafetyBackups() async {
     final backups = <File>[];
     await for (final entity in safetyBackupDir.list()) {
       if (entity is File &&
-          entity.uri.pathSegments.last.startsWith('safety_backup_') &&
+          entity.uri.pathSegments.last.startsWith('safety_') &&
           entity.path.endsWith('.zip')) {
         backups.add(entity);
       }

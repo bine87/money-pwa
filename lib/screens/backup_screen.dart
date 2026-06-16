@@ -316,7 +316,7 @@ class _BackupScreenState extends State<BackupScreen> {
       context,
       title: '복원하시겠어요?',
       message: '현재 데이터를 "$fileName" 내용으로 교체합니다.\n'
-          '복원 전 현재 데이터는 안전백업(safety_backup)으로 따로 저장됩니다.',
+          '복원 전 현재 데이터는 안전백업(safety_)으로 따로 저장됩니다.',
       label: '비밀번호 (암호화한 백업만)',
       helperText: '암호화하지 않은 백업이면 비워 두세요.',
       confirmLabel: '복원',
