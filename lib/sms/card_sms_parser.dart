@@ -19,7 +19,7 @@ class ParsedSms {
     type: 'expense',
     amount: amount,
     categoryId: uncategorizedIdFor('expense'),
-    memo: 'SMS 자동등록',
+    memo: '',
     item: item,
   );
 }
