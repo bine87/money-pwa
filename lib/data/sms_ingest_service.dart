@@ -1,3 +1,4 @@
+import '../format.dart';
 import '../sms/card_sms_parser.dart';
 import 'app_paths.dart';
 import 'ledger_repository.dart';
@@ -25,21 +26,23 @@ class SmsIngestService {
   final SmsConfigRepository config;
   final SmsBridge bridge;
 
-  /// 쌓인 SMS를 처리하고 **등록된 거래 건수**(장부 수만큼 곱해질 수 있음)를 돌려준다.
-  Future<int> processPending() async {
+  /// 쌓인 SMS를 처리하고 **등록된 거래별 안내 문구 목록**을 돌려준다(없으면 빈 리스트).
+  /// 한 SMS가 여러 장부에 등록되면 장부 수만큼 문구가 생긴다.
+  Future<List<String>> processPending() async {
     final pending = await bridge.drainPending();
-    if (pending.isEmpty) return 0;
+    if (pending.isEmpty) return const [];
 
     final configs = await config.loadAll();
     // enabled인 장부만 추려 매칭 대상으로 둔다.
     final ledgerList = await ledgers.load();
     final targets = [
       for (final l in ledgerList)
-        if (configs[l.id]?.enabled == true) (id: l.id, cfg: configs[l.id]!),
+        if (configs[l.id]?.enabled == true)
+          (id: l.id, name: l.name, cfg: configs[l.id]!),
     ];
-    if (targets.isEmpty) return 0;
+    if (targets.isEmpty) return const [];
 
-    var registered = 0;
+    final messages = <String>[];
     for (final sms in pending) {
       final parsed = CardSmsParser.parse(sms.body, sms.receivedAt);
       if (parsed == null) continue;
@@ -49,9 +52,16 @@ class SmsIngestService {
         final ledgerPaths = paths.forLedger(t.id);
         await ledgerPaths.ensureDirectories();
         await TransactionRepository(ledgerPaths).add(draft);
-        registered++;
+        messages.add(_summary(t.name, parsed));
       }
     }
-    return registered;
+    return messages;
+  }
+
+  /// 등록된 거래 한 건을 알림용 문구로 만든다.
+  /// 예) "생활비 가계부\n6/13 버거킹성복역 13,200원"
+  static String _summary(String ledgerName, ParsedSms p) {
+    final item = p.item.isEmpty ? '' : ' ${p.item}';
+    return '$ledgerName\n${p.date.month}/${p.date.day}$item ${formatAmount(p.amount)}';
   }
 }

@@ -139,18 +139,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _ingestSms();
   }
 
-  /// 네이티브 큐에 쌓인 수신 SMS를 파싱해 장부에 등록하고 건수를 안내한다.
+  /// 네이티브 큐에 쌓인 수신 SMS를 파싱해 장부에 등록하고 결과를 팝업으로 안내한다.
   Future<void> _ingestSms() async {
-    final n = await SmsIngestService(
+    final messages = await SmsIngestService(
       paths: widget.paths,
       ledgers: widget.ledgers,
       config: _smsConfig,
       bridge: _smsBridge,
     ).processPending();
-    if (!mounted || n <= 0) return;
-    _toast('문자에서 $n건이 자동 등록되었습니다.');
-    // 잠금 상태가 아니고 활성 장부가 붙어 있으면 현재 화면을 새로고침한다.
+    if (!mounted || messages.isEmpty) return;
+    // 잠금 상태가 아니고 활성 장부가 붙어 있으면 현재 화면을 먼저 새로고침한다.
     if (!_locked) await _load();
+    if (!mounted) return;
+    _notify(messages);
+  }
+
+  /// 사용자에게 한 번에 하나씩 보여줄 알림 문구 큐. '확인'을 누르면 다음으로 넘어간다.
+  final List<String> _alertQueue = [];
+  bool _alertShowing = false;
+
+  /// 알림 문구를 큐에 넣고, 표시 중이 아니면 순차 표시를 시작한다.
+  void _notify(List<String> messages) {
+    if (messages.isEmpty) return;
+    _alertQueue.addAll(messages);
+    if (!_alertShowing) _drainAlerts();
+  }
+
+  /// 큐의 알림을 하나씩 팝업(AlertDialog)으로 보여준다.
+  /// '확인'을 누르면 닫고, 남은 알림이 있으면 다음을 띄운다(일반적인 알림 방식).
+  Future<void> _drainAlerts() async {
+    _alertShowing = true;
+    while (mounted && _alertQueue.isNotEmpty) {
+      final message = _alertQueue.removeAt(0);
+      final remaining = _alertQueue.length;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('문자 자동 등록'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(remaining > 0 ? '다음 ($remaining)' : '확인'),
+            ),
+          ],
+        ),
+      );
+    }
+    _alertShowing = false;
   }
 
   /// 로컬 전용 UI 설정(만원 단위 보기 등)을 읽어 화면에 반영한다.
